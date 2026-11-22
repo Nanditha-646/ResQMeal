@@ -54,6 +54,13 @@ def create_app():
     app.config["MAX_CONTENT_LENGTH"] = 45 * 1024 * 1024
 
     app.config["OTP_DELIVERY"] = os.getenv("OTP_DELIVERY", "console")
+    app.config["FAST2SMS_API_KEY"] = os.getenv("FAST2SMS_API_KEY", "")
+
+    if app.config["OTP_DELIVERY"] not in ("console", "fast2sms"):
+        raise RuntimeError("OTP_DELIVERY must be 'console' or 'fast2sms'.")
+
+    if app.config["OTP_DELIVERY"] == "fast2sms" and not app.config["FAST2SMS_API_KEY"]:
+        raise RuntimeError("Set FAST2SMS_API_KEY in .env to send codes by SMS.")
 
     init_mysql(app)
     init_security(app)
