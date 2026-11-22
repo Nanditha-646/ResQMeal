@@ -395,12 +395,8 @@
 
         </div>
 
-        <a
-            href="/donor/logout"
-            class="logout"
-        >
-            Logout
-        </a>
+        <form method="POST" action="{{ url_for('donor.logout') }}" style="display: inline; margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="logout" style="font-family: inherit; cursor: pointer; background: transparent;">Logout</button></form>
 
     </header>
 

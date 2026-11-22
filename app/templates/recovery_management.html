@@ -1104,6 +1104,7 @@
                                     method="POST"
                                     action="{{ url_for('ngo.accept_recovery_match', match_id=record.match_id) }}"
                                 >
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <div class="form-grid">
 
                                         <div class="field">
@@ -1149,6 +1150,7 @@
                                     action="{{ url_for('ngo.decline_recovery_match', match_id=record.match_id) }}"
                                     onsubmit="return confirm('Decline this recovery recommendation?');"
                                 >
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <div class="field" style="margin-top:12px;">
                                         <label for="decline_notes_{{ record.match_id }}">
                                             Reason for declining
@@ -1209,6 +1211,7 @@
                                             action="{{ url_for('ngo.confirm_distribution', match_id=record.match_id) }}"
                                             onsubmit="return confirm('Record this distribution quantity?');"
                                         >
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <div class="form-grid">
 
                                                 <div class="field">
@@ -1268,6 +1271,7 @@
                                             action="{{ url_for('ngo.confirm_pickup', match_id=record.match_id) }}"
                                             onsubmit="return confirm('Confirm that the verified accepted quantity has been collected?');"
                                         >
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <div class="button-row">
                                                 <button class="btn btn-success" type="submit">
                                                     Confirm Pickup
@@ -1295,6 +1299,7 @@
                                         method="POST"
                                         action="{{ url_for('ngo.verify_recovery', match_id=record.match_id) }}"
                                     >
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                                         <div class="check-grid">
 
@@ -1478,6 +1483,30 @@
                                                     name="remarks"
                                                     maxlength="2000"
                                                     placeholder="Record relevant observations."></textarea>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label style="display: flex; gap: 10px; align-items: flex-start;">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="identity_confirmed"
+                                                        value="1"
+                                                        required
+                                                        style="width: auto; margin-top: 3px;">
+                                                    I confirmed the donor's identity at the collection location.
+                                                </label>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label style="display: flex; gap: 10px; align-items: flex-start;">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="information_confirmed"
+                                                        value="1"
+                                                        required
+                                                        style="width: auto; margin-top: 3px;">
+                                                    I checked that the food matches the declared batch details.
+                                                </label>
                                             </div>
 
                                             <div class="field full">

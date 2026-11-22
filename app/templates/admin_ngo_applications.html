@@ -418,12 +418,8 @@
                 Administrative Oversight
             </span>
 
-            <a
-                href="{{ url_for('admin.logout') }}"
-                class="logout-btn"
-            >
-                Logout
-            </a>
+            <form method="POST" action="{{ url_for('admin.logout') }}" style="display: inline; margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="logout-btn" style="font-family: inherit; cursor: pointer; border: 0;">Logout</button></form>
 
         </div>
 
@@ -440,6 +436,8 @@
         >
             ← Back to Admin Dashboard
         </a>
+
+        {% include "_flash_messages.html" %}
 
 
         <!-- ================= HERO ================= -->

@@ -548,12 +548,8 @@
             ADMIN CONTROL CENTER
         </div>
 
-        <a
-            href="{{ url_for('admin.logout') }}"
-            class="logout"
-        >
-            Logout
-        </a>
+        <form method="POST" action="{{ url_for('admin.logout') }}" style="display: inline; margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="logout" style="font-family: inherit; cursor: pointer; border: 0;">Logout</button></form>
 
     </div>
 
@@ -723,7 +719,10 @@
 
         <!-- MODULE 03 : RECOVERY MONITORING -->
 
-        <div class="module">
+        <a
+            href="{{ url_for('admin.recovery_monitoring') }}"
+            class="module"
+        >
 
             <div class="module-number">
                 03
@@ -746,12 +745,15 @@
                 Monitoring
             </span>
 
-        </div>
+        </a>
 
 
         <!-- MODULE 04 : VERIFICATION RECORDS -->
 
-        <div class="module">
+        <a
+            href="{{ url_for('admin.verification_records') }}"
+            class="module"
+        >
 
             <div class="module-number">
                 04
@@ -774,12 +776,15 @@
                 Records
             </span>
 
-        </div>
+        </a>
 
 
         <!-- MODULE 05 : NOTIFICATIONS -->
 
-        <div class="module">
+        <a
+            href="{{ url_for('admin.notifications') }}"
+            class="module"
+        >
 
             <div class="module-number">
                 05
@@ -802,12 +807,15 @@
                 Alerts
             </span>
 
-        </div>
+        </a>
 
 
         <!-- MODULE 06 : DATABASE RECORDS -->
 
-        <div class="module">
+        <a
+            href="{{ url_for('admin.database_records') }}"
+            class="module"
+        >
 
             <div class="module-number">
                 06
@@ -830,7 +838,7 @@
                 Admin Only
             </span>
 
-        </div>
+        </a>
 
 
     </section>

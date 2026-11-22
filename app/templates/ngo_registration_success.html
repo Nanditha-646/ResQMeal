@@ -767,26 +767,26 @@
                         </div>
 
                         <h1>
-                            Registration Submitted
+                            Documents Submitted
                         </h1>
 
                         <p class="hero-description">
-                            Your NGO registration has been
-                            successfully submitted to the ResQMeal
-                            recovery network. The next step is to
-                            submit the required verification documents.
+                            Your NGO registration and all four
+                            documents have been submitted. The ResQMeal
+                            team will review each document. Once all four
+                            are verified, you can activate your NGO account.
                         </p>
 
                         <div class="hero-note">
                             <span>●</span>
-                            Application received successfully
+                            Documents received for review
                         </div>
 
                     </div>
 
 
                     <div class="status-badge">
-                        Registration<br>
+                        Documents<br>
                         Received
                     </div>
 
@@ -801,8 +801,11 @@
 
             <div class="content">
 
+                {% include "_flash_messages.html" %}
 
                 <!-- APPLICATION -->
+
+                {% if application %}
 
                 <div class="application-panel">
 
@@ -832,6 +835,8 @@
                     </div>
 
                 </div>
+
+                {% endif %}
 
 
                 <!-- ==================================================
@@ -942,15 +947,19 @@
                             </div>
 
 
+                            {% if application %}
+
                             <a
                                 href="{{ url_for(
                                     'ngo.upload_documents',
-                                    application_code=application_code
+                                    application_id=application.ngo_application_id
                                 ) }}"
                                 class="continue-button"
                             >
-                                Upload Documents →
+                                Replace Documents →
                             </a>
+
+                            {% endif %}
 
                         </div>
 

@@ -1,0 +1,133 @@
+{% extends "admin_module_base.html" %}
+
+{% block title %}Database Records{% endblock %}
+{% block eyebrow %}Admin Only{% endblock %}
+{% block heading %}Database Records{% endblock %}
+{% block intro %}
+    Browse the platform's records. This view is read-only, and password
+    hashes and one-time codes are never shown.
+{% endblock %}
+
+{% block page_styles %}
+        .pagination {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 15px 22px;
+            border-top: 1px solid #e2e6ed;
+            color: #657186;
+            font-size: 13px;
+        }
+
+        .pagination-links {
+            display: flex;
+            gap: 8px;
+        }
+
+        .pagination a {
+            padding: 8px 12px;
+            border: 1px solid #dce3ed;
+            border-radius: 6px;
+            color: #17233c;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .pagination a:hover {
+            border-color: #f2a93b;
+        }
+
+        td.cell {
+            max-width: 280px;
+            overflow-wrap: break-word;
+        }
+
+        .empty-value {
+            color: #98a2b3;
+        }
+{% endblock %}
+
+{% block content %}
+
+    <nav class="tabs" aria-label="Choose a table">
+        {% for table in tables %}
+            <a
+                href="{{ url_for('admin.database_records', table=table.name) }}"
+                class="tab {% if table.name == selected_table.name %}active{% endif %}"
+            >
+                {{ table.label }} <strong>{{ table.count }}</strong>
+            </a>
+        {% endfor %}
+    </nav>
+
+    <section class="table-card">
+
+        <div class="table-heading">
+            <h2>{{ selected_table.label }}</h2>
+            <p>
+                Table <code>{{ selected_table.name }}</code>, newest first.
+                Long values are shortened.
+            </p>
+        </div>
+
+        {% if rows %}
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            {% for column in columns %}
+                                <th>{{ column|replace("_", " ") }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                {% for column in columns %}
+                                    <td class="cell">
+                                        {% if row[column] is none %}
+                                            <span class="empty-value">—</span>
+                                        {% else %}
+                                            {{ row[column]|string|truncate(90) }}
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination">
+                <span>Page {{ page }} of {{ total_pages }}</span>
+
+                <div class="pagination-links">
+                    {% if page > 1 %}
+                        <a href="{{ url_for('admin.database_records', table=selected_table.name, page=page - 1) }}">
+                            ← Previous
+                        </a>
+                    {% endif %}
+
+                    {% if page < total_pages %}
+                        <a href="{{ url_for('admin.database_records', table=selected_table.name, page=page + 1) }}">
+                            Next →
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+
+        {% else %}
+
+            <div class="empty">
+                <h3>This table has no records yet</h3>
+                <p>Records will appear here when the platform creates them.</p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+{% endblock %}

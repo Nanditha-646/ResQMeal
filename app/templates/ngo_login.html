@@ -578,6 +578,7 @@
                 <!-- LOGIN FORM -->
 
                 <form method="POST" action="{{ url_for('ngo.login') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                     <div class="form-group">
 
@@ -635,6 +636,21 @@
                         class="activation-link"
                     >
                         Activate NGO Account →
+                    </a>
+
+                </div>
+
+                <div class="activation-box">
+
+                    <p>
+                        Need to upload or replace documents?
+                    </p>
+
+                    <a
+                        href="{{ url_for('ngo.continue_application') }}"
+                        class="activation-link"
+                    >
+                        Continue NGO Application →
                     </a>
 
                 </div>

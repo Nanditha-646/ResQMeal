@@ -1,0 +1,126 @@
+{% extends "admin_module_base.html" %}
+
+{% block title %}Recovery Monitoring{% endblock %}
+{% block eyebrow %}Recovery Monitoring{% endblock %}
+{% block heading %}Recovery Operations{% endblock %}
+{% block intro %}
+    Follow each food batch and NGO match from recommendation to distribution,
+    including completed and unsuccessful recoveries.
+{% endblock %}
+
+{% block content %}
+
+    <nav class="tabs" aria-label="Filter recoveries">
+        {% for key, label in [
+            ("all", "All"),
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("unsuccessful", "Unsuccessful")
+        ] %}
+            <a
+                href="{{ url_for('admin.recovery_monitoring', stage=key) }}"
+                class="tab {% if selected_stage == key %}active{% endif %}"
+            >
+                {{ label }} <strong>{{ counts[key] }}</strong>
+            </a>
+        {% endfor %}
+    </nav>
+
+    <section class="table-card">
+
+        <div class="table-heading">
+            <h2>Recovery Records</h2>
+            <p>
+                Each row is one food batch and the NGO matched to it. A batch
+                shared with several NGOs appears once for each NGO.
+            </p>
+        </div>
+
+        {% if records %}
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Food batch</th>
+                            <th>Donor</th>
+                            <th>NGO</th>
+                            <th>Declared</th>
+                            <th>Accepted</th>
+                            <th>Collected</th>
+                            <th>Distributed</th>
+                            <th>Available until</th>
+                            <th>Outcome</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in records %}
+                            <tr>
+                                <td>
+                                    <div class="primary nowrap">{{ record.recovery_id }}</div>
+                                    <div class="secondary">
+                                        {{ record.food_type|replace("_", " ")|title }}
+                                    </div>
+                                </td>
+                                <td>{{ record.business_name }}</td>
+                                <td>
+                                    {% if record.ngo_name %}
+                                        <div class="primary">{{ record.ngo_name }}</div>
+                                        <div class="secondary nowrap">{{ record.match_code }}</div>
+                                    {% else %}
+                                        Not matched yet
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {{ "%g"|format(record.quantity) }} {{ record.quantity_unit }}
+                                </td>
+                                <td class="nowrap">
+                                    {% if record.accepted_quantity %}
+                                        {{ "%g"|format(record.accepted_quantity) }} {{ record.quantity_unit }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {% if record.collected_quantity %}
+                                        {{ "%g"|format(record.collected_quantity) }} {{ record.quantity_unit }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {% if record.distributed_quantity %}
+                                        {{ "%g"|format(record.distributed_quantity) }} {{ record.quantity_unit }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {{ record.available_until.strftime("%d %b %Y, %H:%M") }}
+                                </td>
+                                <td>
+                                    <span class="status
+                                        {% if record.stage == 'completed' %}status-good
+                                        {% elif record.stage == 'unsuccessful' %}status-bad
+                                        {% else %}status-active{% endif %}">
+                                        {{ record.outcome }}
+                                    </span>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+        {% else %}
+
+            <div class="empty">
+                <h3>No recoveries in this view</h3>
+                <p>Recoveries appear here after a donor declares surplus food.</p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+{% endblock %}

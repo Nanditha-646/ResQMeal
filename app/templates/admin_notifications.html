@@ -1,0 +1,116 @@
+{% extends "admin_module_base.html" %}
+
+{% block title %}Notifications{% endblock %}
+{% block eyebrow %}Notifications{% endblock %}
+{% block heading %}Administrative Alerts{% endblock %}
+{% block intro %}
+    See what needs your attention across the platform. An alert clears
+    automatically once the item behind it has been dealt with.
+{% endblock %}
+
+{% block page_styles %}
+        .alert-list {
+            display: grid;
+        }
+
+        .alert {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px 22px;
+            padding: 18px 22px;
+            border-bottom: 1px solid #e8ebf0;
+        }
+
+        .alert:last-child {
+            border-bottom: none;
+        }
+
+        .alert-body {
+            flex: 1 1 340px;
+        }
+
+        .alert-title {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 9px;
+            margin-bottom: 6px;
+            font-size: 15px;
+            font-weight: 800;
+        }
+
+        .alert-message {
+            color: #4d5a6f;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .alert-time {
+            margin-top: 5px;
+            color: #657186;
+            font-size: 12px;
+        }
+
+        .alert-link {
+            padding: 10px 14px;
+            border-radius: 6px;
+            background: #17233c;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .alert-link:hover {
+            background: #c77b0c;
+        }
+{% endblock %}
+
+{% block content %}
+
+    <section class="table-card">
+
+        <div class="table-heading">
+            <h2>{{ alerts|length }} open {{ "alert" if alerts|length == 1 else "alerts" }}</h2>
+            <p>Newest first.</p>
+        </div>
+
+        {% if alerts %}
+
+            <div class="alert-list">
+                {% for alert in alerts %}
+                    <article class="alert">
+                        <div class="alert-body">
+                            <div class="alert-title">
+                                <span class="status {% if alert.severity == 'problem' %}status-bad{% else %}status-active{% endif %}">
+                                    {{ "Problem" if alert.severity == "problem" else "Review" }}
+                                </span>
+                                {{ alert.title }}
+                            </div>
+                            <div class="alert-message">{{ alert.message }}</div>
+                            {% if alert.created_at %}
+                                <div class="alert-time">
+                                    {{ alert.created_at.strftime("%d %b %Y, %H:%M") }}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <a href="{{ alert.url }}" class="alert-link">{{ alert.link_label }}</a>
+                    </article>
+                {% endfor %}
+            </div>
+
+        {% else %}
+
+            <div class="empty">
+                <h3>Nothing needs your attention</h3>
+                <p>New applications and recovery problems will appear here.</p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+{% endblock %}

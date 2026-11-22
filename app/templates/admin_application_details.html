@@ -1295,6 +1295,7 @@
                         'Are you sure you want to approve this application?'
                     );"
                 >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                     <button
                         type="submit"
@@ -1321,6 +1322,7 @@
                     }}"
                     onsubmit="return validateReject();"
                 >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                     <div class="review-option">
 
@@ -1362,6 +1364,7 @@
                     }}"
                     onsubmit="return validateCorrection();"
                 >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                     <div class="review-option">
 

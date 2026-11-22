@@ -234,8 +234,13 @@
             </div>
         {% endif %}
 
+        {% include "_flash_messages.html" %}
+
         <form method="POST"
               action="{{ url_for('donor.activate') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <input type="hidden" name="action" value="send_code">
 
             <div class="field">
                 <label for="phone">
@@ -246,13 +251,54 @@
                     type="tel"
                     id="phone"
                     name="phone"
+                    value="{{ code_phone or '' }}"
                     placeholder="Enter your registered mobile number"
                     autocomplete="tel"
                     required
                 >
 
                 <div class="hint">
-                    Use the same mobile number provided during donor registration.
+                    We'll send a 6-digit code to this number to confirm it's yours.
+                </div>
+            </div>
+
+            <button
+                type="submit"
+                class="button">
+                {{ "Send a New Code" if code_phone else "Send Verification Code" }}
+            </button>
+
+        </form>
+
+        {% if code_phone %}
+
+        <form method="POST"
+              action="{{ url_for('donor.activate') }}"
+              style="margin-top: 26px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <input type="hidden" name="action" value="activate">
+            <input type="hidden" name="phone" value="{{ code_phone }}">
+
+            <div class="field">
+                <label for="code">
+                    6-digit Code
+                </label>
+
+                <input
+                    type="text"
+                    id="code"
+                    name="code"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="Enter the code"
+                    required
+                >
+
+                <div class="hint">
+                    Sent to the mobile number above. It expires in 10 minutes.
                 </div>
             </div>
 
@@ -299,6 +345,8 @@
             </button>
 
         </form>
+
+        {% endif %}
 
         <div class="info">
             After successful activation, your donor account will become

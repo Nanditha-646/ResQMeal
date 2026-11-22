@@ -578,8 +578,9 @@
                 method="POST"
                 action="{{ url_for('ngo.activate') }}"
             >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-                <!-- MOBILE NUMBER -->
+                <input type="hidden" name="action" value="send_code">
 
                 <div class="form-group">
 
@@ -598,6 +599,7 @@
                             type="tel"
                             id="phone"
                             name="phone"
+                            value="{{ code_phone or '' }}"
                             placeholder="Enter registered mobile number"
                             autocomplete="tel"
                             required
@@ -605,10 +607,63 @@
 
                     </div>
 
+                    <div class="password-note">
+                        We'll send a 6-digit code to this number to confirm it's yours.
+                    </div>
+
                 </div>
 
+                <button
+                    type="submit"
+                    class="activate-button"
+                >
+                    {{ "Send a New Code" if code_phone else "Send Verification Code" }}
+                </button>
 
-                <!-- PASSWORD -->
+            </form>
+
+
+            {% if code_phone %}
+
+            <form
+                method="POST"
+                action="{{ url_for('ngo.activate') }}"
+                style="margin-top: 26px;"
+            >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <input type="hidden" name="action" value="activate">
+                <input type="hidden" name="phone" value="{{ code_phone }}">
+
+                <div class="form-group">
+
+                    <label for="code">
+                        6-digit Code
+                        <span class="required">*</span>
+                    </label>
+
+                    <div class="input-wrapper">
+
+                        <span class="input-icon">
+                            #
+                        </span>
+
+                        <input
+                    type="text"
+                    id="code"
+                    name="code"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="Enter the code"
+                    required
+                >
+
+                    </div>
+
+                </div>
+
 
                 <div class="form-group">
 
@@ -641,8 +696,6 @@
 
                 </div>
 
-
-                <!-- CONFIRM PASSWORD -->
 
                 <div class="form-group">
 
@@ -680,6 +733,8 @@
                 </button>
 
             </form>
+
+            {% endif %}
 
 
             <div class="login-note">

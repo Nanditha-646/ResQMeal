@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Notifications | ResQMeal</title>
+
+    <style>
+        :root {
+            --navy: #172033;
+            --navy-light: #26344d;
+            --orange: #e68a32;
+            --orange-light: #fff2e2;
+            --text: #253047;
+            --muted: #7b8497;
+            --border: #e7eaf0;
+            --background: #f5f6f9;
+            --white: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--background);
+            color: var(--text);
+            font-family: "Segoe UI", Arial, sans-serif;
+        }
+
+        .topbar {
+            min-height: 74px;
+            padding: 16px 6%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            background: var(--navy);
+            color: var(--white);
+        }
+
+        .brand {
+            font-size: 23px;
+            font-weight: 850;
+            letter-spacing: -0.7px;
+        }
+
+        .brand span {
+            color: var(--orange);
+        }
+
+        .portal-label {
+            margin-top: 4px;
+            color: #c2cada;
+            font-size: 11px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .topbar-link {
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .topbar-link:hover {
+            color: #ffc27e;
+        }
+
+        .page {
+            max-width: 1100px;
+            margin: 42px auto;
+            padding: 0 22px 48px;
+        }
+
+        .page-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .eyebrow {
+            margin-bottom: 9px;
+            color: var(--orange);
+            font-size: 11px;
+            font-weight: 850;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0;
+            color: var(--navy);
+            font-size: clamp(28px, 4vw, 38px);
+            font-weight: 850;
+            letter-spacing: -1.2px;
+        }
+
+        .subtitle {
+            max-width: 600px;
+            margin: 11px 0 0;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.8;
+        }
+
+        .unread-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 12px 17px;
+            border: 1px solid #f3dfc8;
+            border-radius: 13px;
+            background: var(--orange-light);
+            color: #a65a16;
+            font-size: 13px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .unread-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--orange);
+        }
+
+        .notification-list {
+            display: grid;
+            gap: 16px;
+        }
+
+        .notification-card {
+            padding: 23px 25px;
+            border: 1px solid var(--border);
+            border-radius: 17px;
+            background: var(--white);
+            box-shadow: 0 7px 24px rgba(23, 32, 51, 0.035);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .notification-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(23, 32, 51, 0.07);
+        }
+
+        .notification-card.unread {
+            border-left: 4px solid var(--orange);
+            background: #fffdf9;
+        }
+
+        .notification-heading {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .notification-title {
+            margin: 0;
+            color: var(--navy);
+            font-size: 17px;
+            font-weight: 800;
+            overflow-wrap: anywhere;
+        }
+
+        .status {
+            padding: 6px 10px;
+            border-radius: 20px;
+            background: #eef0f4;
+            color: #667085;
+            font-size: 10px;
+            font-weight: 850;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+        }
+
+        .unread .status {
+            background: var(--orange-light);
+            color: #a65a16;
+        }
+
+        .notification-message {
+            margin: 14px 0 0;
+            color: #667085;
+            font-size: 14px;
+            line-height: 1.85;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+        }
+
+        .notification-footer {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 1px solid #f0f1f5;
+            color: #929bad;
+            font-size: 11px;
+        }
+
+        .empty-state {
+            padding: 65px 24px;
+            border: 1px dashed #d9dee8;
+            border-radius: 19px;
+            background: var(--white);
+            text-align: center;
+        }
+
+        .empty-icon {
+            width: 68px;
+            height: 68px;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 20px;
+            border-radius: 21px;
+            background: #f2f3f7;
+            font-size: 29px;
+        }
+
+        .empty-state h2 {
+            margin: 0;
+            color: var(--navy);
+            font-size: 21px;
+            font-weight: 850;
+        }
+
+        .empty-state p {
+            max-width: 420px;
+            margin: 12px auto 0;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.8;
+        }
+
+        .back-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 26px;
+            padding: 13px 19px;
+            border: 1px solid var(--navy);
+            border-radius: 11px;
+            background: var(--navy);
+            color: var(--white);
+            font-size: 13px;
+            font-weight: 750;
+            text-decoration: none;
+            transition: background 0.2s ease;
+        }
+
+        .back-button:hover {
+            background: var(--navy-light);
+        }
+
+        .footer {
+            padding: 22px;
+            border-top: 1px solid var(--border);
+            color: var(--muted);
+            font-size: 11px;
+            text-align: center;
+        }
+
+        @media (max-width: 600px) {
+            .topbar {
+                padding: 15px 20px;
+            }
+
+            .brand {
+                font-size: 20px;
+            }
+
+            .page {
+                margin-top: 28px;
+                padding: 0 15px 35px;
+            }
+
+            .notification-card {
+                padding: 19px;
+            }
+
+            .page-heading {
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="topbar">
+    <div>
+        <div class="brand">ResQ<span>Meal</span></div>
+        <div class="portal-label">NGO Portal</div>
+    </div>
+
+    <a class="topbar-link"
+       href="{{ url_for('ngo.recovery_management') }}">
+        Recovery Management →
+    </a>
+</header>
+
+<main class="page">
+
+    {% include "_flash_messages.html" %}
+
+    <section class="page-heading">
+        <div>
+            <div class="eyebrow">Stay informed</div>
+            <h1>Notifications</h1>
+            <p class="subtitle">
+                Important updates about your recovery activities and
+                your ResQMeal account will appear here.
+            </p>
+        </div>
+
+        <div class="unread-badge">
+            <span class="unread-dot"></span>
+            <span>{{ unread_count|default(0) }} unread</span>
+        </div>
+
+        {% if unread_count %}
+            <form method="POST"
+                  action="{{ url_for('ngo.mark_all_notifications_read') }}"
+                  style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" style="padding: 7px 12px; border: 1px solid #d6dce6; border-radius: 6px; background: #ffffff; color: #17233c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;">
+                    Mark all as read
+                </button>
+            </form>
+        {% endif %}
+    </section>
+
+    {% if notifications %}
+
+        <section class="notification-list">
+
+            {% for item in notifications %}
+
+                {% set is_read = item.get(
+                    'is_read',
+                    item.get('read_status', 0)
+                ) %}
+
+                <article class="notification-card {% if not is_read %}unread{% endif %}">
+
+                    <div class="notification-heading">
+                        <h2 class="notification-title">
+                            {{ item.get('title')
+                                or item.get('notification_type')
+                                or 'ResQMeal Update' }}
+                        </h2>
+
+                        <span class="status">
+                            {% if is_read %}
+                                Read
+                            {% else %}
+                                Unread
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <p class="notification-message">{{ item.get('message')
+                        or item.get('notification_message')
+                        or 'You have a new notification.' }}</p>
+
+                    <div class="notification-footer">
+                        <span>
+                            {{ item.get('created_at')
+                                or item.get('created_on')
+                                or item.get('notification_date')
+                                or '' }}
+                        </span>
+
+                        {% if item.get('notification_id') %}
+                            <span>
+                                Reference #{{ item.get('notification_id') }}
+                            </span>
+                        {% endif %}
+
+                        {% if not is_read and item.get('notification_id') %}
+                            <form method="POST"
+                                  action="{{ url_for('ngo.mark_notification_read', notification_id=item.get('notification_id')) }}"
+                                  style="margin: 0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" style="padding: 7px 12px; border: 1px solid #d6dce6; border-radius: 6px; background: #ffffff; color: #17233c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;">
+                                    Mark as read
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+
+                </article>
+
+            {% endfor %}
+
+        </section>
+
+    {% else %}
+
+        <section class="empty-state">
+            <div class="empty-icon">🔔</div>
+
+            <h2>You're all caught up</h2>
+
+            <p>
+                There are no notifications to display right now.
+                New recovery updates will appear here when available.
+            </p>
+        </section>
+
+    {% endif %}
+
+    <a class="back-button"
+       href="{{ url_for('ngo.recovery_management') }}">
+        ← Back to Recovery Management
+    </a>
+
+</main>
+
+<footer class="footer">
+    ResQMeal · AI-Assisted Food Waste Reduction
+</footer>
+
+</body>
+</html>

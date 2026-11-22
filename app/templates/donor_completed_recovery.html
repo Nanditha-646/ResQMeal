@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Completed Recovery | ResQMeal</title>
+
+    <style>
+        :root {
+            --background: #080d19;
+            --surface: #111a2b;
+            --surface-light: #172338;
+            --border: rgba(255,255,255,.09);
+            --text: #f4f6fb;
+            --muted: #9ba9bf;
+            --accent: #ff9d42;
+            --accent-light: #ffc17f;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--background);
+            color: var(--text);
+            font-family: "Segoe UI", Arial, sans-serif;
+            min-height: 100vh;
+        }
+
+        .topbar {
+            padding: 20px 6%;
+            background: #0c1322;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .brand {
+            font-size: 25px;
+            font-weight: 800;
+        }
+
+        .brand span {
+            color: var(--accent);
+        }
+
+        .topbar-label {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .container {
+            width: min(1050px, 92%);
+            margin: 40px auto;
+        }
+
+        .eyebrow {
+            color: var(--accent);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: clamp(28px, 4vw, 38px);
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .summary {
+            margin: 26px 0;
+            padding: 22px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+        }
+
+        .summary p {
+            color: var(--muted);
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .summary strong {
+            font-size: 29px;
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .panel-heading {
+            padding: 22px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-heading h2 {
+            font-size: 18px;
+            margin-bottom: 7px;
+        }
+
+        .panel-heading p {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .record {
+            padding: 22px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .record:last-child {
+            border-bottom: none;
+        }
+
+        .record-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 17px;
+        }
+
+        .record-code {
+            color: var(--accent-light);
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .record h3 {
+            font-size: 17px;
+            margin-bottom: 7px;
+        }
+
+        .date {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .badge {
+            padding: 7px 11px;
+            border-radius: 20px;
+            background: rgba(255,157,66,.12);
+            border: 1px solid rgba(255,157,66,.25);
+            color: var(--accent-light);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .details {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .detail {
+            background: var(--surface-light);
+            border-radius: 10px;
+            padding: 14px;
+            min-width: 0;
+        }
+
+        .detail span {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            margin-bottom: 7px;
+        }
+
+        .detail strong {
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .empty {
+            padding: 45px 22px;
+            text-align: center;
+        }
+
+        .empty h3 {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .empty p {
+            color: var(--muted);
+            max-width: 440px;
+            margin: 0 auto 20px;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .navigation {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 25px 0 40px;
+        }
+
+        .button {
+            display: inline-block;
+            text-decoration: none;
+            padding: 11px 16px;
+            border-radius: 9px;
+            background: var(--accent);
+            color: #17100a;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .button.secondary {
+            background: transparent;
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        @media (max-width: 650px) {
+            .details {
+                grid-template-columns: 1fr;
+            }
+
+            .container {
+                margin-top: 27px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="topbar">
+    <div class="brand">ResQ<span>Meal</span></div>
+    <div class="topbar-label">Completed Recovery</div>
+</header>
+
+<main class="container">
+
+    <section>
+        <div class="eyebrow">Recovery History</div>
+        <h1>Completed Recovery</h1>
+
+        <p class="subtitle">
+            Review your food recovery matches marked as completed and
+            the quantities recorded against them.
+        </p>
+    </section>
+
+    <section class="summary">
+        <p>Completed recovery matches</p>
+        <strong>{{ completed_records|length }}</strong>
+    </section>
+
+    <section class="panel">
+
+        <div class="panel-heading">
+            <h2>Completed Records</h2>
+            <p>
+                Only matches with a database status of COMPLETED are displayed.
+            </p>
+        </div>
+
+        {% if completed_records %}
+
+            {% for record in completed_records %}
+
+                <article class="record">
+
+                    <div class="record-header">
+                        <div>
+                            <div class="record-code">
+                                Recovery ID:
+                                {{ record["recovery_id"] or "Not assigned" }}
+                            </div>
+
+                            <h3>
+                                {{ record["food_type"].replace("_", " ")|title }}
+                                Food
+                            </h3>
+
+                            <p class="date">
+                                Record updated:
+                                {{ record["updated_at"] or "Not available" }}
+                            </p>
+                        </div>
+
+                        <span class="badge">COMPLETED</span>
+                    </div>
+
+                    <div class="details">
+
+                        <div class="detail">
+                            <span>Declared Quantity</span>
+                            <strong>
+                                {{ record["quantity"] }}
+                                {{ record["quantity_unit"] }}
+                            </strong>
+                        </div>
+
+                        <div class="detail">
+                            <span>Accepted Quantity</span>
+                            <strong>
+                                {% if record["accepted_quantity"] is not none %}
+                                    {{ record["accepted_quantity"] }}
+                                    {{ record["quantity_unit"] }}
+                                {% else %}
+                                    Not recorded
+                                {% endif %}
+                            </strong>
+                        </div>
+
+                        <div class="detail">
+                            <span>Match Code</span>
+                            <strong>
+                                {{ record["match_code"] or "Not available" }}
+                            </strong>
+                        </div>
+
+                    </div>
+
+                    {% if record["decision_at"] or record["decision_notes"] %}
+                        <div class="details" style="margin-top: 12px;">
+
+                            {% if record["decision_at"] %}
+                                <div class="detail">
+                                    <span>Decision Date</span>
+                                    <strong>{{ record["decision_at"] }}</strong>
+                                </div>
+                            {% endif %}
+
+                            {% if record["decision_notes"] %}
+                                <div class="detail">
+                                    <span>Decision Notes</span>
+                                    <strong>{{ record["decision_notes"] }}</strong>
+                                </div>
+                            {% endif %}
+
+                        </div>
+                    {% endif %}
+
+                </article>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty">
+                <h3>No completed recoveries yet</h3>
+
+                <p>
+                    Completed recovery matches will appear here once their
+                    status is recorded as COMPLETED in the database.
+                </p>
+
+                <a class="button"
+                   href="{{ url_for('donor.recovery_status') }}">
+                    View Recovery Status
+                </a>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+    <nav class="navigation">
+        <a class="button secondary"
+           href="{{ url_for('donor.dashboard') }}">
+            Back to Dashboard
+        </a>
+
+        <a class="button secondary"
+           href="{{ url_for('donor.recovery_status') }}">
+            Recovery Status
+        </a>
+
+        <a class="button secondary"
+           href="{{ url_for('donor.notifications') }}">
+            Notifications
+        </a>
+    </nav>
+
+</main>
+
+</body>
+</html>

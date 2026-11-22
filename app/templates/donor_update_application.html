@@ -1,0 +1,104 @@
+{% extends "public_base.html" %}
+
+{% block title %}Update Donor Application{% endblock %}
+
+{% block card_width %}640px{% endblock %}
+
+{% block content %}
+
+    <h1>Update your application</h1>
+
+    <p class="intro">
+        {{ application.business_name }} · {{ application.application_code }}.
+        Make the changes the ResQMeal team asked for, then send the
+        application back for review. Your mobile number can't be changed.
+    </p>
+
+    {% if application.correction_message %}
+        <div class="notice">
+            <strong>Correction requested:</strong>
+            {{ application.correction_message }}
+        </div>
+    {% endif %}
+
+    {% include "_flash_messages.html" %}
+
+    <form method="POST" action="{{ url_for('donor.update_application') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="field-row">
+            <div class="field">
+                <label for="business_name">Business name</label>
+                <input type="text" id="business_name" name="business_name" value="{{ application.business_name or '' }}" required>
+            </div>
+
+            <div class="field">
+                <label for="owner">Owner or authorized person</label>
+                <input type="text" id="owner" name="owner" value="{{ application.owner or '' }}" required>
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" value="{{ application.email or '' }}" required>
+        </div>
+
+        <div class="field">
+            <label for="address">Address</label>
+            <textarea id="address" name="address" required>{{ application.address or '' }}</textarea>
+        </div>
+
+        <div class="field-row">
+            <div class="field">
+                <label for="city">City</label>
+                <input type="text" id="city" name="city" value="{{ application.city or '' }}" required>
+            </div>
+
+            <div class="field">
+                <label for="state">State</label>
+                <input type="text" id="state" name="state" value="{{ application.state or '' }}">
+            </div>
+
+            <div class="field">
+                <label for="postal_code">Postal code</label>
+                <input type="text" id="postal_code" name="postal_code" value="{{ application.postal_code or '' }}">
+            </div>
+        </div>
+
+        {% if application.business_type == "EVENT_PARTY" %}
+            <div class="field-row">
+                <div class="field">
+                    <label for="event_name">Event name</label>
+                    <input type="text" id="event_name" name="event_name" value="{{ application.event_name or '' }}">
+                </div>
+
+                <div class="field">
+                    <label for="event_type">Event type</label>
+                    <input type="text" id="event_type" name="event_type" value="{{ application.event_type or '' }}">
+                </div>
+
+                <div class="field">
+                    <label for="event_date">Event date</label>
+                    <input type="date" id="event_date" name="event_date" value="{{ application.event_date or '' }}">
+                </div>
+            </div>
+        {% else %}
+            <div class="field-row">
+                <div class="field">
+                    <label for="year_established">Year established</label>
+                    <input type="number" id="year_established" name="year_established" min="1900" max="2100" value="{{ application.year_established or '' }}">
+                </div>
+
+                <div class="field">
+                    <label for="food_service_since_year">Serving food since</label>
+                    <input type="number" id="food_service_since_year" name="food_service_since_year" min="1900" max="2100" value="{{ application.food_service_since_year or '' }}">
+                </div>
+            </div>
+        {% endif %}
+
+        <button type="submit" class="button">Send for review</button>
+    </form>
+
+    <a href="{{ url_for('donor.login') }}" class="back-link">← Back to Donor Login</a>
+
+{% endblock %}

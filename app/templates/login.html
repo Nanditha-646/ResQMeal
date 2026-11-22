@@ -13,108 +13,314 @@
         rel="stylesheet"
         href="{{ url_for('static', filename='css/style.css') }}"
     >
-</head>
 
-<body>
+    <style>
+        :root {
+            --navy: #17233C;
+            --navy-dark: #101A30;
+            --amber: #F2A93B;
+            --amber-dark: #C77B0C;
+            --white: #FFFFFF;
+            --text: #202735;
+            --muted: #667085;
+            --on-navy-muted: #B8C2D6;
+        }
 
-    <main
-        style="
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 30px;
-        "
-    >
+            padding: 40px 20px;
+            color: var(--white);
+            font-family: Arial, Helvetica, sans-serif;
+            background:
+                radial-gradient(
+                    circle at top right,
+                    rgba(242, 169, 59, 0.18),
+                    transparent 38%
+                ),
+                linear-gradient(
+                    135deg,
+                    var(--navy),
+                    var(--navy-dark)
+                );
+        }
 
-        <section style="width: 100%; max-width: 900px;">
+        .login-page {
+            width: 100%;
+            max-width: 1020px;
+        }
 
-            <div style="text-align: center; margin-bottom: 35px;">
-                <h1>RESQMEAL</h1>
+        .login-header {
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .brand-mark {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 58px;
+            height: 58px;
+            margin-bottom: 18px;
+            border-radius: 14px;
+            background: var(--amber);
+            color: var(--navy);
+            font-size: 24px;
+            font-weight: 800;
+        }
+
+        .brand-mark span {
+            color: var(--white);
+        }
+
+        .login-header h1 {
+            font-size: clamp(34px, 6vw, 48px);
+            line-height: 1.1;
+            letter-spacing: 3px;
+        }
+
+        .tagline {
+            margin-top: 10px;
+            color: var(--amber);
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .instruction {
+            margin-top: 22px;
+            color: var(--on-navy-muted);
+            font-size: 16px;
+        }
+
+        .role-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 22px;
+        }
+
+        .role-card {
+            display: flex;
+            flex-direction: column;
+            padding: 28px;
+            border: 2px solid transparent;
+            border-radius: 18px;
+            background: var(--white);
+            color: var(--text);
+            text-decoration: none;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+            transition:
+                transform 0.2s ease,
+                border-color 0.2s ease,
+                box-shadow 0.2s ease;
+        }
+
+        .role-card:hover {
+            transform: translateY(-6px);
+            border-color: var(--amber);
+            box-shadow: 0 20px 42px rgba(0, 0, 0, 0.34);
+        }
+
+        .role-card:focus-visible,
+        .back-home:focus-visible {
+            outline: 3px solid var(--amber);
+            outline-offset: 3px;
+        }
+
+        .role-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 52px;
+            height: 52px;
+            margin-bottom: 20px;
+            border-radius: 13px;
+            background: var(--navy);
+            color: var(--amber);
+        }
+
+        .role-icon svg {
+            width: 27px;
+            height: 27px;
+        }
+
+        .role-card h2 {
+            margin-bottom: 10px;
+            font-size: 22px;
+            line-height: 1.25;
+        }
+
+        .role-card p {
+            flex-grow: 1;
+            color: var(--muted);
+            font-size: 16px;
+            line-height: 1.55;
+        }
+
+        .role-action {
+            margin-top: 22px;
+            color: var(--amber-dark);
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .role-action span {
+            display: inline-block;
+            transition: transform 0.2s ease;
+        }
+
+        .role-card:hover .role-action span {
+            transform: translateX(5px);
+        }
+
+        .login-footer {
+            margin-top: 34px;
+            text-align: center;
+        }
+
+        .back-home {
+            color: var(--on-navy-muted);
+            font-size: 15px;
+            text-decoration: none;
+        }
+
+        .back-home:hover {
+            color: var(--amber);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .role-card,
+            .role-action span {
+                transition: none;
+            }
+
+            .role-card:hover {
+                transform: none;
+            }
+
+            .role-card:hover .role-action span {
+                transform: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="login-page">
+
+        <header class="login-header">
+            <div class="brand-mark" aria-hidden="true">R<span>Q</span></div>
+
+            <h1>RESQMEAL</h1>
+
+            <p class="tagline">
+                Recover. Verify. Redistribute.
+            </p>
+
+            <p class="instruction">
+                Choose your account type to log in.
+            </p>
+        </header>
+
+
+        <div class="role-grid">
+
+            <a
+                class="role-card"
+                href="{{ url_for('donor.login') }}"
+            >
+                <div class="role-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"></path>
+                        <path d="M16 10h2a2 2 0 0 1 2 2v9"></path>
+                        <path d="M2 21h20"></path>
+                        <path d="M8 7h4"></path>
+                        <path d="M8 11h4"></path>
+                        <path d="M8 15h4"></path>
+                    </svg>
+                </div>
+
+                <h2>
+                    Hotel / Restaurant
+                </h2>
 
                 <p>
-                    Recover. Verify. Redistribute.
+                    Access your donor account and manage
+                    surplus food recovery submissions.
                 </p>
-            </div>
+
+                <div class="role-action">
+                    Donor login <span aria-hidden="true">→</span>
+                </div>
+            </a>
 
 
-            <div
-                style="
-                    display: grid;
-                    grid-template-columns:
-                        repeat(auto-fit, minmax(240px, 1fr));
-                    gap: 20px;
-                "
+            <a
+                class="role-card"
+                href="{{ url_for('ngo.login') }}"
             >
+                <div class="role-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"></path>
+                    </svg>
+                </div>
 
-                <a
-                    href="#"
-                    style="text-decoration: none;"
-                >
-                    <div class="card">
+                <h2>
+                    NGO / Organization
+                </h2>
 
-                        <h2>
-                            Hotel / Restaurant
-                        </h2>
+                <p>
+                    Access verified recovery opportunities
+                    and manage collection activities.
+                </p>
 
-                        <p>
-                            Access your donor account and manage
-                            surplus food recovery submissions.
-                        </p>
-
-                    </div>
-                </a>
-
-
-                <a
-                    href="#"
-                    style="text-decoration: none;"
-                >
-                    <div class="card">
-
-                        <h2>
-                            NGO / Organization
-                        </h2>
-
-                        <p>
-                            Access verified recovery opportunities
-                            and manage collection activities.
-                        </p>
-
-                    </div>
-                </a>
+                <div class="role-action">
+                    NGO login <span aria-hidden="true">→</span>
+                </div>
+            </a>
 
 
-                <a
-                    href="#"
-                    style="text-decoration: none;"
-                >
-                    <div class="card">
+            <a
+                class="role-card"
+                href="{{ url_for('auth.admin_login') }}"
+            >
+                <div class="role-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <path d="M9 12l2 2 4-4"></path>
+                    </svg>
+                </div>
 
-                        <h2>
-                            Admin
-                        </h2>
+                <h2>
+                    Admin
+                </h2>
 
-                        <p>
-                            Authorized platform administration
-                            with two-step verification.
-                        </p>
+                <p>
+                    Authorized platform administration
+                    with two-step verification.
+                </p>
 
-                    </div>
-                </a>
+                <div class="role-action">
+                    Admin login <span aria-hidden="true">→</span>
+                </div>
+            </a>
 
-            </div>
+        </div>
 
 
-            <div style="text-align: center; margin-top: 30px;">
-
-                <a href="/">
-                    ← Back to Home
-                </a>
-
-            </div>
-
-        </section>
+        <footer class="login-footer">
+            <a class="back-home" href="{{ url_for('home') }}">
+                ← Back to Home
+            </a>
+        </footer>
 
     </main>
 

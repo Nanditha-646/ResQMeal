@@ -914,6 +914,7 @@
         method="POST"
         action="{{ url_for('ngo.register') }}"
     >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
 
         {% with messages = get_flashed_messages(with_categories=true) %}

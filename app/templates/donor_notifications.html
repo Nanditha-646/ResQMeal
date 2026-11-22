@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Notifications | ResQMeal</title>
+
+    <style>
+        :root {
+            --background: #080d19;
+            --surface: #111a2b;
+            --surface-light: #172338;
+            --border: rgba(255,255,255,.09);
+            --text: #f4f6fb;
+            --muted: #9ba9bf;
+            --accent: #ff9d42;
+            --accent-light: #ffc17f;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--background);
+            color: var(--text);
+            font-family: "Segoe UI", Arial, sans-serif;
+        }
+
+        .topbar {
+            padding: 20px 6%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            background: #0c1322;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .brand {
+            font-size: 25px;
+            font-weight: 800;
+        }
+
+        .brand span {
+            color: var(--accent);
+        }
+
+        .topbar-label {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .container {
+            width: min(1000px, 92%);
+            margin: 40px auto;
+        }
+
+        .eyebrow {
+            color: var(--accent);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: clamp(28px, 4vw, 38px);
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .notice {
+            margin: 25px 0;
+            padding: 16px 18px;
+            border: 1px solid rgba(255,157,66,.25);
+            border-radius: 12px;
+            background: rgba(255,157,66,.07);
+            color: var(--accent-light);
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .panel-heading {
+            padding: 22px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-heading h2 {
+            font-size: 18px;
+            margin-bottom: 7px;
+        }
+
+        .panel-heading p {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .notification {
+            padding: 20px 22px;
+            display: flex;
+            gap: 15px;
+            align-items: flex-start;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .notification:last-child {
+            border-bottom: none;
+        }
+
+        .icon {
+            flex-shrink: 0;
+            width: 39px;
+            height: 39px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            background: rgba(255,157,66,.12);
+            color: var(--accent-light);
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .notification-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .notification-header {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 7px;
+        }
+
+        .notification-header h3 {
+            font-size: 15px;
+        }
+
+        .badge {
+            color: var(--accent-light);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .5px;
+            overflow-wrap: anywhere;
+        }
+
+        .message {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+
+        .timestamp {
+            margin-top: 9px;
+            color: #7e8ca3;
+            font-size: 11px;
+        }
+
+        .empty {
+            padding: 45px 22px;
+            text-align: center;
+        }
+
+        .empty h3 {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .empty p {
+            max-width: 460px;
+            margin: 0 auto 20px;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .navigation {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 25px 0 40px;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 11px 16px;
+            border-radius: 9px;
+            background: var(--accent);
+            color: #17100a;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .button.secondary {
+            background: transparent;
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        @media (max-width: 500px) {
+            .notification {
+                padding: 17px;
+            }
+
+            .icon {
+                width: 34px;
+                height: 34px;
+            }
+
+            .topbar-label {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="topbar">
+    <div class="brand">ResQ<span>Meal</span></div>
+    <div class="topbar-label">Donor Notifications</div>
+</header>
+
+<main class="container">
+
+    <section>
+        <div class="eyebrow">Activity Centre</div>
+        <h1>Notifications</h1>
+
+        <p class="subtitle">
+            Review recent activity recorded for your food submissions
+            and their associated recovery matches.
+        </p>
+    </section>
+
+    <div class="notice">
+        These updates are generated from your existing recovery records.
+        This page does not yet store separate read/unread notification history.
+    </div>
+
+    <section class="panel">
+
+        <div class="panel-heading">
+            <h2>Recent Activity</h2>
+            <p>Latest recorded recovery activity appears first.</p>
+        </div>
+
+        {% if notifications %}
+
+            {% for item in notifications %}
+
+                <article class="notification">
+
+                    <div class="icon">!</div>
+
+                    <div class="notification-content">
+
+                        <div class="notification-header">
+
+                            <h3>
+                                {% if item["match_status"] == "COMPLETED" %}
+                                    Recovery completed
+
+                                {% elif item["match_status"] == "ASSIGNED" %}
+                                    Recovery match assigned
+
+                                {% elif item["match_status"] == "DECLINED" %}
+                                    Recovery match declined
+
+                                {% elif item["match_status"] == "FAILED" %}
+                                    Recovery match failed
+
+                                {% elif item["match_status"] == "CANCELLED" %}
+                                    Recovery match cancelled
+
+                                {% elif item["match_status"] == "RECOMMENDED" %}
+                                    Recovery match recommended
+
+                                {% elif item["food_status"] == "DISTRIBUTED" %}
+                                    Food distribution recorded
+
+                                {% elif item["food_status"] == "COLLECTED" %}
+                                    Food collection recorded
+
+                                {% elif item["food_status"] == "VERIFICATION_PENDING" %}
+                                    Verification pending
+
+                                {% elif item["food_status"] == "VERIFICATION_FAILED" %}
+                                    Verification failed
+
+                                {% elif item["food_status"] == "VERIFIED" %}
+                                    Food verified
+
+                                {% elif item["food_status"] == "MATCHING" %}
+                                    Recovery matching in progress
+
+                                {% elif item["food_status"] == "CANCELLED" %}
+                                    Food submission cancelled
+
+                                {% elif item["food_status"] == "EXPIRED" %}
+                                    Food availability expired
+
+                                {% else %}
+                                    Food submission activity
+                                {% endif %}
+                            </h3>
+
+                            <span class="badge">
+                                {{ item["match_status"] or item["food_status"] }}
+                            </span>
+
+                        </div>
+
+                        <p class="message">
+
+                            {% if item["match_status"] == "COMPLETED" %}
+                                Recovery match
+                                {{ item["match_code"] or "" }}
+                                is marked as completed.
+
+                            {% elif item["match_status"] == "ASSIGNED" %}
+                                A recovery match has been assigned to an NGO.
+                                Check Recovery Status for the recorded details.
+
+                            {% elif item["match_status"] == "DECLINED" %}
+                                A recovery match has been declined.
+                                The recovery may require another suitable match.
+
+                            {% elif item["match_status"] == "FAILED" %}
+                                A recovery match has been marked as failed.
+
+                            {% elif item["match_status"] == "CANCELLED" %}
+                                A recovery match has been cancelled.
+
+                            {% elif item["match_status"] == "RECOMMENDED" %}
+                                A recovery match recommendation is recorded.
+                                This does not necessarily mean the NGO has accepted it.
+
+                            {% elif item["food_status"] == "DISTRIBUTED" %}
+                                Your food submission is marked as distributed.
+
+                            {% elif item["food_status"] == "COLLECTED" %}
+                                Your food submission is marked as collected.
+
+                            {% elif item["food_status"] == "VERIFICATION_PENDING" %}
+                                Your food submission is awaiting verification.
+
+                            {% elif item["food_status"] == "VERIFICATION_FAILED" %}
+                                Your food submission has a failed verification status.
+
+                            {% elif item["food_status"] == "VERIFIED" %}
+                                Your food submission is marked as verified.
+
+                            {% elif item["food_status"] == "MATCHING" %}
+                                The system has recorded recovery matching activity.
+
+                            {% elif item["food_status"] == "CANCELLED" %}
+                                Your food submission is marked as cancelled.
+
+                            {% elif item["food_status"] == "EXPIRED" %}
+                                The availability period for this submission has expired.
+
+                            {% else %}
+                                A food submission exists in your recovery records.
+                                Check Recovery Status for its current details.
+                            {% endif %}
+
+                        </p>
+
+                        <p class="message">
+                            Recovery ID:
+                            <strong>{{ item["recovery_id"] or "Not assigned" }}</strong>
+                        </p>
+
+                        {% if item["match_code"] %}
+                            <p class="message">
+                                Match code:
+                                <strong>{{ item["match_code"] }}</strong>
+                            </p>
+                        {% endif %}
+
+                        {% if item["accepted_quantity"] is not none %}
+                            <p class="message">
+                                Accepted quantity:
+                                <strong>
+                                    {{ item["accepted_quantity"] }}
+                                    {{ item["quantity_unit"] }}
+                                </strong>
+                            </p>
+                        {% endif %}
+
+                        {% if item["decision_notes"] %}
+                            <p class="message">
+                                Notes: {{ item["decision_notes"] }}
+                            </p>
+                        {% endif %}
+
+                        <p class="timestamp">
+                            Last recorded activity:
+                            {{ item["decision_at"] or item["assigned_at"] or item["generated_at"] or item["updated_at"] or "Time unavailable" }}
+                        </p>
+
+                    </div>
+
+                </article>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty">
+                <h3>No activity recorded yet</h3>
+
+                <p>
+                    Updates will appear here when activity is recorded in
+                    your food submissions or recovery matches.
+                </p>
+
+                <a class="button"
+                   href="{{ url_for('donor.recovery_management') }}">
+                    Open Recovery Management
+                </a>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+    <nav class="navigation">
+
+        <a class="button secondary"
+           href="{{ url_for('donor.dashboard') }}">
+            Back to Dashboard
+        </a>
+
+        <a class="button secondary"
+           href="{{ url_for('donor.recovery_status') }}">
+            Recovery Status
+        </a>
+
+        <a class="button secondary"
+           href="{{ url_for('donor.completed_recovery') }}">
+            Completed Recovery
+        </a>
+
+    </nav>
+
+</main>
+
+</body>
+</html>

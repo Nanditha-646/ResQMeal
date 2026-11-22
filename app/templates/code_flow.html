@@ -1,0 +1,70 @@
+{% extends "public_base.html" %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+
+    <h1>{{ heading }}</h1>
+
+    <p class="intro">{{ intro }}</p>
+
+    {% include "_flash_messages.html" %}
+
+    {% if phone_url %}
+        <form method="POST" action="{{ phone_url }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="send_code">
+
+            <div class="field">
+                <label for="phone">Registered mobile number</label>
+                <input
+                    type="tel"
+                    id="phone"
+                    name="phone"
+                    placeholder="10-digit mobile number"
+                    autocomplete="tel"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="button {% if code_sent %}button-secondary{% endif %}">
+                {{ "Send a new code" if code_sent else "Send verification code" }}
+            </button>
+        </form>
+    {% endif %}
+
+    {% if code_sent %}
+        <form method="POST" action="{{ code_url }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="verify">
+
+            <div class="field">
+                <label for="code">6-digit code</label>
+                <input
+                    type="text"
+                    id="code"
+                    name="code"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="Enter the code"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="button">Verify</button>
+        </form>
+
+        {% if not phone_url %}
+            <form method="POST" action="{{ code_url }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="resend">
+                <button type="submit" class="button button-secondary">Send a new code</button>
+            </form>
+        {% endif %}
+    {% endif %}
+
+    <a href="{{ back_url }}" class="back-link">{{ back_label }}</a>
+
+{% endblock %}

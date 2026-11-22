@@ -1,0 +1,13 @@
+{% if message is defined and message %}
+    <div role="alert" style="margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; background: #fdeaea; color: #a32727; font-size: 14px; font-weight: 700; line-height: 1.45;">
+        {{ message }}
+    </div>
+{% endif %}
+
+{% with flashed = get_flashed_messages(with_categories=true) %}
+    {% for category, text in flashed %}
+        <div role="alert" style="margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; font-size: 14px; font-weight: 700; line-height: 1.45; {% if category in ('success', 'info') %}background: #e8f4ee; color: #17643f;{% else %}background: #fdeaea; color: #a32727;{% endif %}">
+            {{ text }}
+        </div>
+    {% endfor %}
+{% endwith %}

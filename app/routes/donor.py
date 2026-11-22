@@ -1,8 +1,10 @@
 from functools import wraps
-from datetime import datetime, timedelta
+from datetime import datetime
 import random
 import string
 import secrets
+import logging
+import math
 
 from flask import (
     Blueprint,
@@ -11,15 +13,26 @@ from flask import (
     redirect,
     url_for,
     session,
-    flash
+    flash,
 )
 
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash,
+)
 
 from app.db import mysql
+from app.otp import issue_code, verify_code, OtpError
+from app.security import (
+    login_lock_minutes,
+    record_login_failure,
+    clear_login_failures,
+)
+from app.validation import normalize_phone, is_valid_email
 
 
 donor_bp = Blueprint("donor", __name__, url_prefix="/donor")
+logger = logging.getLogger(__name__)
 
 
 # =========================================================
@@ -27,15 +40,10 @@ donor_bp = Blueprint("donor", __name__, url_prefix="/donor")
 # =========================================================
 
 def donor_required(view_function):
-
     @wraps(view_function)
     def wrapped_view(*args, **kwargs):
-
         if not session.get("donor_authenticated"):
-
-            return redirect(
-                url_for("donor.login")
-            )
+            return redirect(url_for("donor.login"))
 
         return view_function(*args, **kwargs)
 
@@ -43,171 +51,305 @@ def donor_required(view_function):
 
 
 # =========================================================
+# NGO NOTIFICATION HELPERS
+# =========================================================
+
+def create_match_notification(
+    cursor,
+    ngo_id,
+    match_id,
+    match_code,
+    recovery_id,
+    food_type,
+    quantity,
+    quantity_unit,
+    match_score,
+):
+    """
+    Create a recovery recommendation notification only if one
+    does not already exist for this NGO and match.
+    """
+    cursor.execute(
+        """
+        SELECT notification_id
+        FROM ngo_notifications
+        WHERE ngo_id = %s
+          AND related_match_id = %s
+          AND notification_type = 'RECOVERY_RECOMMENDATION'
+        LIMIT 1
+        """,
+        (ngo_id, match_id),
+    )
+
+    if cursor.fetchone():
+        return False
+
+    title = "New Recovery Recommendation"
+
+    message = (
+        "A food recovery opportunity has been recommended for your NGO. "
+        f"Recovery ID: {recovery_id}. "
+        f"Food type: {food_type}. "
+        f"Available quantity: {quantity} {quantity_unit}. "
+        f"Match code: {match_code}. "
+        f"Compatibility score: {match_score}%. "
+        "Please review this opportunity in Recovery Matches. "
+        "The recommendation is subject to availability and on-site verification."
+    )
+
+    cursor.execute(
+        """
+        INSERT INTO ngo_notifications (
+            ngo_id,
+            notification_type,
+            title,
+            message,
+            related_match_id,
+            is_read,
+            created_at
+        )
+        VALUES (
+            %s,
+            'RECOVERY_RECOMMENDATION',
+            %s,
+            %s,
+            %s,
+            0,
+            NOW()
+        )
+        """,
+        (
+            ngo_id,
+            title,
+            message,
+            match_id,
+        ),
+    )
+
+    return True
+
+
+
+def score_requirement(food, requirement, now):
+    """
+    Score how well one NGO requirement fits a food batch, from 0 to 100.
+    Returns None when the NGO can't use the food at all.
+    """
+    preference = requirement["food_type_preference"]
+
+    # Hard rules: an NGO can't use food of the wrong type, and
+    # quantities in different units can't be compared.
+    if preference not in ("ANY", food["food_type"]):
+        return None
+
+    if requirement["quantity_unit"] != food["quantity_unit"]:
+        return None
+
+    quantity_score = 0.0
+    food_type_score = 100.0
+    urgency_score = 0.0
+    availability_score = 0.0
+
+    # Quantity compatibility.
+    required_quantity = float(requirement["required_quantity"])
+    food_quantity = float(food["quantity"])
+
+    if required_quantity > 0 and food_quantity >= required_quantity:
+        quantity_score = 100.0
+
+    elif required_quantity > 0 and food_quantity > 0:
+        quantity_score = round(
+            food_quantity / required_quantity * 100,
+            2,
+        )
+
+    # Urgency score.
+    required_by = requirement["required_by"]
+
+    hours_remaining = (
+        required_by - now
+    ).total_seconds() / 3600
+
+    if hours_remaining <= 0:
+        urgency_score = 0.0
+    elif hours_remaining <= 2:
+        urgency_score = 100.0
+    elif hours_remaining <= 6:
+        urgency_score = 80.0
+    elif hours_remaining <= 12:
+        urgency_score = 60.0
+    elif hours_remaining <= 24:
+        urgency_score = 40.0
+    else:
+        urgency_score = 20.0
+
+    # Availability compatibility.
+    availability_start = food["available_from"]
+    availability_end = food["available_until"]
+
+    if availability_start <= required_by <= availability_end:
+        availability_score = 100.0
+    elif required_by > availability_end:
+        # Still usable, but the NGO must collect before the window ends,
+        # which is earlier than it needs the food.
+        availability_score = 70.0
+    else:
+        availability_score = 0.0
+
+    distance_km = None
+
+    # Preserve the existing weighted matching formula.
+    match_score = round(
+        quantity_score * 0.30
+        + food_type_score * 0.30
+        + urgency_score * 0.20
+        + availability_score * 0.20,
+        2,
+    )
+
+    reasons = []
+
+    if quantity_score >= 100:
+        reasons.append(
+            "quantity requirement is fully compatible"
+        )
+    else:
+        reasons.append(
+            "available quantity partially meets the requirement"
+        )
+
+    reasons.append(
+        "food type preference is compatible"
+    )
+
+    if urgency_score >= 80:
+        reasons.append(
+            "recovery requirement is time-sensitive"
+        )
+    elif urgency_score >= 40:
+        reasons.append(
+            "recovery requirement has moderate urgency"
+        )
+    else:
+        reasons.append(
+            "recovery requirement has lower urgency"
+        )
+
+    if availability_score == 100:
+        reasons.append(
+            "food is available at the required recovery time"
+        )
+    elif availability_score == 70:
+        reasons.append(
+            "food must be collected before its window ends, "
+            "earlier than the required time"
+        )
+    else:
+        reasons.append(
+            "food becomes available only after the required time"
+        )
+
+    return {
+        "requirement": requirement,
+        "match_score": match_score,
+        "quantity_score": quantity_score,
+        "food_type_score": food_type_score,
+        "urgency_score": urgency_score,
+        "availability_score": availability_score,
+        "distance_km": distance_km,
+        "recommendation_reason": "; ".join(reasons),
+    }
+
+
+# =========================================================
 # DONOR REGISTRATION
 # =========================================================
 
-@donor_bp.route(
-    "/register",
-    methods=["GET", "POST"]
-)
+@donor_bp.route("/register", methods=["GET", "POST"])
 def register():
 
     if request.method == "GET":
+        return render_template("donor_registration.html")
 
-        return render_template(
-            "donor_registration.html"
-        )
-
-    business_name = request.form.get(
-        "business_name",
-        ""
-    ).strip()
-
-    business_type = request.form.get(
-        "business_type",
-        ""
-    ).strip()
-
-    owner = request.form.get(
-        "owner",
-        ""
-    ).strip()
-
-    phone = request.form.get(
-        "phone",
-        ""
-    ).strip()
-
-    email = request.form.get(
-        "email",
-        ""
-    ).strip()
-
-    address = request.form.get(
-        "address",
-        ""
-    ).strip()
-
-    city = request.form.get(
-        "city",
-        ""
-    ).strip()
-
-    state = request.form.get(
-        "state",
-        ""
-    ).strip()
-
-    postal_code = request.form.get(
-        "postal_code",
-        ""
-    ).strip()
+    business_name = request.form.get("business_name", "").strip()
+    business_type = request.form.get("business_type", "").strip()
+    owner = request.form.get("owner", "").strip()
+    phone = request.form.get("phone", "").strip()
+    email = request.form.get("email", "").strip()
+    address = request.form.get("address", "").strip()
+    city = request.form.get("city", "").strip()
+    state = request.form.get("state", "").strip()
+    postal_code = request.form.get("postal_code", "").strip()
 
     year_established = request.form.get(
-        "year_established",
-        ""
+        "year_established", ""
     ).strip()
 
     food_service_since_year = request.form.get(
-        "food_service_since_year",
-        ""
+        "food_service_since_year", ""
     ).strip()
 
-    event_name = request.form.get(
-        "event_name",
-        ""
-    ).strip()
-
-    event_type = request.form.get(
-        "event_type",
-        ""
-    ).strip()
-
-    event_date = request.form.get(
-        "event_date",
-        ""
-    ).strip()
+    event_name = request.form.get("event_name", "").strip()
+    event_type = request.form.get("event_type", "").strip()
+    event_date = request.form.get("event_date", "").strip()
 
     if not business_name or not business_type or not owner:
-
-        flash(
-            "Please fill in all required business details.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.register")
-        )
+        flash("Please fill in all required business details.", "error")
+        return redirect(url_for("donor.register"))
 
     if not phone or not email:
+        flash("Phone number and email are required.", "error")
+        return redirect(url_for("donor.register"))
 
-        flash(
-            "Phone number and email are required.",
-            "error"
-        )
+    try:
+        phone = normalize_phone(phone)
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("donor.register"))
 
-        return redirect(
-            url_for("donor.register")
-        )
+    if not is_valid_email(email):
+        flash("Enter a valid email address.", "error")
+        return redirect(url_for("donor.register"))
 
     if not address or not city:
+        flash("Address and city are required.", "error")
+        return redirect(url_for("donor.register"))
 
-        flash(
-            "Address and city are required.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.register")
-        )
+    if business_type not in ("HOTEL", "RESTAURANT", "EVENT_PARTY"):
+        flash("Please select a valid donor business type.", "error")
+        return redirect(url_for("donor.register"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
+        # Check whether the phone number or email is already registered.
         cursor.execute(
             """
             SELECT donor_application_id
             FROM donor_applications
-            WHERE phone = %s
-               OR email = %s
+            WHERE REPLACE(phone, ' ', '') = %s OR email = %s
             LIMIT 1
             """,
-            (
-                phone,
-                email
-            )
+            (phone, email),
         )
 
-        existing = cursor.fetchone()
-
-        if existing:
-
+        if cursor.fetchone():
             flash(
                 "An application with this phone number or email already exists.",
-                "error"
+                "error",
             )
+            return redirect(url_for("donor.register"))
 
-            return redirect(
-                url_for("donor.register")
-            )
+        # Generate a unique application code.
+        application_code = None
 
-        # -------------------------------------------------
-        # GENERATE APPLICATION CODE
-        # -------------------------------------------------
-
-        while True:
-
-            application_code = (
-                "APP-"
-                + "".join(
-                    random.choices(
-                        string.ascii_uppercase
-                        + string.digits,
-                        k=8
-                    )
+        for _ in range(20):
+            candidate = "APP-" + "".join(
+                random.choices(
+                    string.ascii_uppercase + string.digits,
+                    k=8,
                 )
             )
 
@@ -218,18 +360,31 @@ def register():
                 WHERE application_code = %s
                 LIMIT 1
                 """,
-                (application_code,)
+                (candidate,),
             )
 
             if not cursor.fetchone():
-
+                application_code = candidate
                 break
 
-        # -------------------------------------------------
+        if not application_code:
+            raise Exception(
+                "Unable to generate a unique application code."
+            )
+
+        # -----------------------------------------------------
         # EVENT / PARTY REGISTRATION
-        # -------------------------------------------------
+        # -----------------------------------------------------
 
         if business_type == "EVENT_PARTY":
+
+            # IMPORTANT:
+            # 10 placeholders for the first 10 columns.
+            # Two year columns are NULL.
+            # Three placeholders for event name, type and date.
+            # Application status is a fixed SQL value.
+            #
+            # Total parameter values: 13.
 
             cursor.execute(
                 """
@@ -252,8 +407,10 @@ def register():
                     application_status
                 )
                 VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    NULL, NULL, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
+                    NULL, NULL,
+                    %s, %s, %s,
                     'PENDING_MOBILE_VERIFICATION'
                 )
                 """,
@@ -270,73 +427,50 @@ def register():
                     postal_code or None,
                     event_name or None,
                     event_type or None,
-                    event_date or None
-                )
+                    event_date or None,
+                ),
             )
 
             application_id = cursor.lastrowid
 
-            otp_code = str(
-                random.randint(
-                    100000,
-                    999999
-                )
-            )
-
-            expires_at = (
-                datetime.now()
-                + timedelta(minutes=5)
-            )
-
-            cursor.execute(
-                """
-                INSERT INTO event_otp_verifications (
-                    donor_application_id,
-                    mobile_number,
-                    otp_code,
-                    otp_status,
-                    attempts,
-                    expires_at
-                )
-                VALUES (
-                    %s, %s, %s, 'PENDING', 0, %s
-                )
-                """,
-                (
-                    application_id,
-                    phone,
-                    otp_code,
-                    expires_at
-                )
-            )
+            issue_code(cursor, "EVENT_REGISTRATION", application_id, phone)
 
             mysql.connection.commit()
 
-            session["event_application_id"] = (
-                application_id
-            )
-
-            session["event_application_code"] = (
-                application_code
-            )
-
-            session["event_otp"] = otp_code
+            session["event_application_id"] = application_id
 
             flash(
-                "Registration submitted successfully. "
-                "OTP generated successfully for testing.",
-                "success"
+                "Registration submitted. Enter the 6-digit code sent "
+                "to your mobile number.",
+                "success",
             )
 
             return redirect(
-                url_for(
-                    "donor.event_mobile_verification"
-                )
+                url_for("donor.event_mobile_verification")
             )
 
-        # -------------------------------------------------
-        # NORMAL DONOR REGISTRATION
-        # -------------------------------------------------
+        # -----------------------------------------------------
+        # HOTEL / RESTAURANT REGISTRATION
+        # -----------------------------------------------------
+
+        established_year = (
+            int(year_established)
+            if year_established.isdigit()
+            else None
+        )
+
+        service_since_year = (
+            int(food_service_since_year)
+            if food_service_since_year.isdigit()
+            else None
+        )
+
+        # IMPORTANT:
+        # 12 placeholders for the first 12 columns.
+        # Three event-specific columns are NULL.
+        # Application status is a fixed SQL value.
+        #
+        # Total parameter values: 12.
 
         cursor.execute(
             """
@@ -359,8 +493,10 @@ def register():
                 application_status
             )
             VALUES (
-                %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, NULL, NULL, NULL,
+                %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
+                %s, %s,
+                NULL, NULL, NULL,
                 'PENDING'
             )
             """,
@@ -375,13 +511,9 @@ def register():
                 city,
                 state or None,
                 postal_code or None,
-                int(year_established)
-                if year_established.isdigit()
-                else None,
-                int(food_service_since_year)
-                if food_service_since_year.isdigit()
-                else None
-            )
+                established_year,
+                service_since_year,
+            ),
         )
 
         mysql.connection.commit()
@@ -389,32 +521,26 @@ def register():
         flash(
             "Registration submitted successfully. "
             "Your application is now pending Admin verification.",
-            "success"
+            "success",
         )
 
-        return redirect(
-            url_for("donor.register")
-        )
+        return redirect(url_for("donor.register"))
 
     except Exception as error:
-
         if mysql.connection:
-
             mysql.connection.rollback()
 
+        logger.exception("Donor registration failed")
+
         flash(
-            f"Unable to submit registration: {error}",
-            "error"
+            "Unable to submit the registration. Please try again.",
+            "error",
         )
 
-        return redirect(
-            url_for("donor.register")
-        )
+        return redirect(url_for("donor.register"))
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -422,31 +548,18 @@ def register():
 # EVENT / PARTY MOBILE VERIFICATION
 # =========================================================
 
-@donor_bp.route(
-    "/event-mobile-verification",
-    methods=["GET", "POST"]
-)
+@donor_bp.route("/event-mobile-verification", methods=["GET", "POST"])
 def event_mobile_verification():
 
-    application_id = session.get(
-        "event_application_id"
-    )
+    application_id = session.get("event_application_id")
 
     if not application_id:
-
-        flash(
-            "No event verification session was found.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.register")
-        )
+        flash("No event verification session was found.", "error")
+        return redirect(url_for("donor.register"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
         cursor.execute(
@@ -461,189 +574,86 @@ def event_mobile_verification():
             WHERE donor_application_id = %s
             LIMIT 1
             """,
-            (application_id,)
+            (application_id,),
         )
 
         application = cursor.fetchone()
 
         if not application:
-
-            flash(
-                "Application could not be found.",
-                "error"
-            )
-
-            return redirect(
-                url_for("donor.register")
-            )
+            flash("Application could not be found.", "error")
+            return redirect(url_for("donor.register"))
 
         if request.method == "POST":
 
-            entered_otp = request.form.get(
-                "otp",
-                ""
-            ).strip()
+            if application["application_status"] != "PENDING_MOBILE_VERIFICATION":
+                session.pop("event_application_id", None)
+                flash("This mobile number is already verified.", "success")
+                return redirect(url_for("donor.register"))
 
-            if not entered_otp:
-
-                flash(
-                    "Please enter the OTP.",
-                    "error"
-                )
-
-                return render_template(
-                    "event_mobile_verification.html",
-                    application=application
-                )
-
-            cursor.execute(
-                """
-                SELECT
-                    otp_verification_id,
-                    otp_code,
-                    otp_status,
-                    expires_at
-                FROM event_otp_verifications
-                WHERE donor_application_id = %s
-                ORDER BY created_at DESC
-                LIMIT 1
-                """,
-                (application_id,)
-            )
-
-            otp_record = cursor.fetchone()
-
-            if not otp_record:
-
-                flash(
-                    "OTP record was not found.",
-                    "error"
-                )
-
-            elif otp_record["otp_status"] != "PENDING":
-
-                flash(
-                    "This OTP is no longer active.",
-                    "error"
-                )
-
-            elif datetime.now() > otp_record["expires_at"]:
-
-                cursor.execute(
-                    """
-                    UPDATE event_otp_verifications
-                    SET otp_status = 'EXPIRED'
-                    WHERE otp_verification_id = %s
-                    """,
-                    (
-                        otp_record[
-                            "otp_verification_id"
-                        ],
+            try:
+                if request.form.get("action") == "resend":
+                    issue_code(
+                        cursor,
+                        "EVENT_REGISTRATION",
+                        application_id,
+                        application["phone"],
                     )
-                )
+                    flash("A new code has been sent.", "success")
 
-                mysql.connection.commit()
-
-                flash(
-                    "OTP has expired. Please submit the registration again.",
-                    "error"
-                )
-
-            elif entered_otp != otp_record["otp_code"]:
-
-                cursor.execute(
-                    """
-                    UPDATE event_otp_verifications
-                    SET attempts = attempts + 1
-                    WHERE otp_verification_id = %s
-                    """,
-                    (
-                        otp_record[
-                            "otp_verification_id"
-                        ],
+                else:
+                    verify_code(
+                        cursor,
+                        "EVENT_REGISTRATION",
+                        application_id,
+                        request.form.get("otp", ""),
                     )
-                )
 
-                mysql.connection.commit()
-
-                flash(
-                    "Invalid OTP.",
-                    "error"
-                )
-
-            else:
-
-                cursor.execute(
-                    """
-                    UPDATE event_otp_verifications
-                    SET
-                        otp_status = 'VERIFIED',
-                        verified_at = NOW()
-                    WHERE otp_verification_id = %s
-                    """,
-                    (
-                        otp_record[
-                            "otp_verification_id"
-                        ],
+                    cursor.execute(
+                        """
+                        UPDATE donor_applications
+                        SET application_status = 'PENDING'
+                        WHERE donor_application_id = %s
+                          AND application_status = 'PENDING_MOBILE_VERIFICATION'
+                        """,
+                        (application_id,),
                     )
-                )
 
-                cursor.execute(
-                    """
-                    UPDATE donor_applications
-                    SET application_status = 'PENDING'
-                    WHERE donor_application_id = %s
-                    """,
-                    (application_id,)
-                )
+                    mysql.connection.commit()
+                    session.pop("event_application_id", None)
 
-                mysql.connection.commit()
+                    flash(
+                        "Mobile number verified successfully. "
+                        "Your application has been submitted for Admin verification.",
+                        "success",
+                    )
 
-                session.pop(
-                    "event_application_id",
-                    None
-                )
+                    return redirect(url_for("donor.register"))
 
-                session.pop(
-                    "event_application_code",
-                    None
-                )
+            except OtpError as error:
+                flash(str(error), "error")
 
-                session.pop(
-                    "event_otp",
-                    None
-                )
-
-                flash(
-                    "Mobile number verified successfully. "
-                    "Your application has been submitted for Admin verification.",
-                    "success"
-                )
-
-                return redirect(
-                    url_for("donor.register")
-                )
+            # Keeps the attempt count or the new code.
+            mysql.connection.commit()
+            return redirect(url_for("donor.event_mobile_verification"))
 
         return render_template(
             "event_mobile_verification.html",
-            application=application
+            application=application,
         )
 
-    except Exception as error:
-
+    except Exception:
         if mysql.connection:
-
             mysql.connection.rollback()
 
+        logger.exception("Event mobile verification failed")
+
         return (
-            "Unable to verify mobile number: "
-            f"{error}"
+            "Unable to verify the mobile number. Please try again.",
+            500,
         )
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -651,70 +661,26 @@ def event_mobile_verification():
 # DONOR ACCOUNT ACTIVATION
 # =========================================================
 
-@donor_bp.route(
-    "/activate",
-    methods=["GET", "POST"]
-)
+@donor_bp.route("/activate", methods=["GET", "POST"])
 def activate():
 
     if request.method == "GET":
-
         return render_template(
-            "donor_activation.html"
+            "donor_activation.html",
+            code_phone=session.get("donor_activation_phone"),
         )
 
-    phone = request.form.get(
-        "phone",
-        ""
-    ).strip()
+    action = request.form.get("action", "activate")
 
-    new_password = request.form.get(
-        "new_password",
-        ""
-    )
-
-    confirm_password = request.form.get(
-        "confirm_password",
-        ""
-    )
-
-    if not phone or not new_password or not confirm_password:
-
-        flash(
-            "Phone number and both password fields are required.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.activate")
-        )
-
-    if new_password != confirm_password:
-
-        flash(
-            "Passwords do not match.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.activate")
-        )
-
-    if len(new_password) < 6:
-
-        flash(
-            "Password must contain at least 6 characters.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.activate")
-        )
+    try:
+        phone = normalize_phone(request.form.get("phone", ""))
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("donor.activate"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
         cursor.execute(
@@ -729,111 +695,121 @@ def activate():
                 dapp.business_name
             FROM donor_accounts da
             INNER JOIN donor_applications dapp
-                ON da.donor_application_id =
-                   dapp.donor_application_id
-            WHERE dapp.phone = %s
+                ON da.donor_application_id = dapp.donor_application_id
+            WHERE REPLACE(dapp.phone, ' ', '') = %s
             LIMIT 1
             """,
-            (phone,)
+            (phone,),
         )
 
         donor = cursor.fetchone()
 
         if not donor:
-
             flash(
                 "No donor account was found for this mobile number.",
-                "error"
+                "error",
             )
-
-            return redirect(
-                url_for("donor.activate")
-            )
+            return redirect(url_for("donor.activate"))
 
         if donor["application_status"] != "APPROVED":
-
             flash(
                 "Your application has not been approved by Admin yet.",
-                "error"
+                "error",
             )
-
-            return redirect(
-                url_for("donor.activate")
-            )
+            return redirect(url_for("donor.activate"))
 
         if donor["account_status"] == "ACTIVE":
-
             flash(
-                "This donor account is already active. "
-                "Please use Donor Login.",
-                "error"
+                "This donor account is already active. Please use Donor Login.",
+                "error",
             )
-
-            return redirect(
-                url_for("donor.login")
-            )
+            return redirect(url_for("donor.login"))
 
         if donor["account_status"] != "PENDING":
-
             flash(
                 "This donor account cannot currently be activated.",
-                "error"
+                "error",
             )
+            return redirect(url_for("donor.activate"))
 
-            return redirect(
-                url_for("donor.activate")
+        # Step 1: prove the person owns the registered phone number.
+        if action == "send_code":
+            issue_code(
+                cursor,
+                "DONOR_ACTIVATION",
+                donor["donor_application_id"],
+                phone,
             )
+            mysql.connection.commit()
 
-        password_hash = generate_password_hash(
-            new_password
+            session["donor_activation_phone"] = phone
+            flash("We sent a 6-digit code to your registered mobile number.", "success")
+            return redirect(url_for("donor.activate"))
+
+        # Step 2: the code and the new password together.
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if not new_password or not confirm_password:
+            flash("Both password fields are required.", "error")
+            return redirect(url_for("donor.activate"))
+
+        if new_password != confirm_password:
+            flash("Passwords do not match.", "error")
+            return redirect(url_for("donor.activate"))
+
+        if len(new_password) < 8:
+            flash("Password must contain at least 8 characters.", "error")
+            return redirect(url_for("donor.activate"))
+
+        verify_code(
+            cursor,
+            "DONOR_ACTIVATION",
+            donor["donor_application_id"],
+            request.form.get("code", ""),
         )
 
         cursor.execute(
             """
             UPDATE donor_accounts
-            SET
-                password_hash = %s,
+            SET password_hash = %s,
                 account_status = 'ACTIVE',
                 activated_at = NOW()
             WHERE donor_id = %s
             """,
             (
-                password_hash,
-                donor["donor_id"]
-            )
+                generate_password_hash(new_password),
+                donor["donor_id"],
+            ),
         )
 
         mysql.connection.commit()
+        session.pop("donor_activation_phone", None)
 
         flash(
             "Donor account activated successfully. "
             "You can now log in using your registered mobile number and password.",
-            "success"
+            "success",
         )
 
-        return redirect(
-            url_for("donor.login")
-        )
+        return redirect(url_for("donor.login"))
 
-    except Exception as error:
+    except OtpError as error:
+        mysql.connection.commit()
+        flash(str(error), "error")
+        return redirect(url_for("donor.activate"))
 
+    except Exception:
         if mysql.connection:
-
             mysql.connection.rollback()
 
-        flash(
-            f"Unable to activate account: {error}",
-            "error"
-        )
+        logger.exception("Donor activation failed")
 
-        return redirect(
-            url_for("donor.activate")
-        )
+        flash("Unable to activate the account. Please try again.", "error")
+        return redirect(url_for("donor.activate"))
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -841,157 +817,122 @@ def activate():
 # DONOR LOGIN
 # =========================================================
 
-@donor_bp.route(
-    "/login",
-    methods=["GET", "POST"]
-)
+@donor_bp.route("/login", methods=["GET", "POST"])
 def login():
 
     if session.get("donor_authenticated"):
-
-        return redirect(
-            url_for("donor.dashboard")
-        )
+        return redirect(url_for("donor.dashboard"))
 
     message = ""
 
     if request.method == "POST":
 
-        phone = request.form.get(
-            "phone",
-            ""
-        ).strip()
+        password = request.form.get("password", "")
 
-        password = request.form.get(
-            "password",
-            ""
-        )
+        try:
+            phone = normalize_phone(request.form.get("phone", ""))
+        except ValueError:
+            phone = ""
 
         if not phone or not password:
-
-            message = (
-                "Mobile number and password are required."
-            )
+            message = "Enter your registered 10-digit mobile number and password."
 
         else:
-
             cursor = None
+            throttle_key = f"donor:{phone}"
 
             try:
-
                 cursor = mysql.connection.cursor()
 
-                cursor.execute(
-                    """
-                    SELECT
-                        da.donor_id,
-                        da.donor_code,
-                        da.username,
-                        da.password_hash,
-                        da.account_status,
-                        dapp.business_name,
-                        dapp.phone,
-                        dapp.application_status
-                    FROM donor_accounts da
-                    INNER JOIN donor_applications dapp
-                        ON da.donor_application_id =
-                           dapp.donor_application_id
-                    WHERE dapp.phone = %s
-                    LIMIT 1
-                    """,
-                    (phone,)
-                )
+                locked_minutes = login_lock_minutes(cursor, throttle_key)
 
-                donor = cursor.fetchone()
-
-                if not donor:
-
+                if locked_minutes:
                     message = (
-                        "No donor account was found for this mobile number."
-                    )
-
-                elif donor["application_status"] != "APPROVED":
-
-                    message = (
-                        "Your donor application has not been approved."
-                    )
-
-                elif donor["account_status"] == "PENDING":
-
-                    message = (
-                        "Your donor account is pending activation. "
-                        "Please activate your account first."
-                    )
-
-                elif donor["account_status"] != "ACTIVE":
-
-                    message = (
-                        "This donor account is not active."
-                    )
-
-                elif not check_password_hash(
-                    donor["password_hash"],
-                    password
-                ):
-
-                    message = (
-                        "Invalid mobile number or password."
+                        "Too many failed attempts. "
+                        f"Try again in {locked_minutes} minutes."
                     )
 
                 else:
-
-                    session.clear()
-
-                    session["donor_authenticated"] = True
-
-                    session["donor_id"] = (
-                        donor["donor_id"]
-                    )
-
-                    session["donor_code"] = (
-                        donor["donor_code"]
-                    )
-
-                    session["donor_username"] = (
-                        donor["username"]
-                    )
-
-                    session["donor_business_name"] = (
-                        donor["business_name"]
-                    )
-
                     cursor.execute(
                         """
-                        UPDATE donor_accounts
-                        SET last_login_at = NOW()
-                        WHERE donor_id = %s
+                        SELECT
+                            da.donor_id,
+                            da.donor_code,
+                            da.username,
+                            da.password_hash,
+                            da.account_status,
+                            dapp.business_name,
+                            dapp.phone,
+                            dapp.application_status
+                        FROM donor_accounts da
+                        INNER JOIN donor_applications dapp
+                            ON da.donor_application_id = dapp.donor_application_id
+                        WHERE REPLACE(dapp.phone, ' ', '') = %s
+                        LIMIT 1
                         """,
-                        (
-                            donor["donor_id"],
+                        (phone,),
+                    )
+
+                    donor = cursor.fetchone()
+
+                    if donor and donor["account_status"] == "PENDING":
+                        message = (
+                            "Your donor account is pending activation. "
+                            "Please activate your account first."
                         )
-                    )
 
-                    mysql.connection.commit()
+                    elif (
+                        not donor
+                        or not donor["password_hash"]
+                        or not check_password_hash(donor["password_hash"], password)
+                    ):
+                        record_login_failure(cursor, throttle_key)
+                        mysql.connection.commit()
+                        message = "Invalid mobile number or password."
 
-                    return redirect(
-                        url_for("donor.dashboard")
-                    )
+                    elif donor["application_status"] != "APPROVED":
+                        message = (
+                            "Your donor application has not been approved."
+                        )
 
-            except Exception as error:
+                    elif donor["account_status"] != "ACTIVE":
+                        message = "This donor account is not active."
 
-                message = (
-                    f"Login failed: {error}"
-                )
+                    else:
+                        clear_login_failures(cursor, throttle_key)
+
+                        session.clear()
+
+                        session["donor_authenticated"] = True
+                        session["donor_id"] = donor["donor_id"]
+                        session["donor_code"] = donor["donor_code"]
+                        session["donor_username"] = donor["username"]
+                        session["donor_business_name"] = donor["business_name"]
+
+                        cursor.execute(
+                            """
+                            UPDATE donor_accounts
+                            SET last_login_at = NOW()
+                            WHERE donor_id = %s
+                            """,
+                            (donor["donor_id"],),
+                        )
+
+                        mysql.connection.commit()
+
+                        return redirect(url_for("donor.dashboard"))
+
+            except Exception:
+                logger.exception("Donor login failed")
+                message = "Login could not be completed. Please try again."
 
             finally:
-
                 if cursor:
-
                     cursor.close()
 
     return render_template(
         "donor_login.html",
-        message=message
+        message=message,
     )
 
 
@@ -999,291 +940,155 @@ def login():
 # DECLARE SURPLUS
 # =========================================================
 
-@donor_bp.route(
-    "/declare-surplus",
-    methods=["GET", "POST"]
-)
+@donor_bp.route("/declare-surplus", methods=["GET", "POST"])
 @donor_required
 def declare_surplus():
 
     if request.method == "GET":
+        return render_template("declare_surplus.html")
 
-        return render_template(
-            "declare_surplus.html"
-        )
-
-    food_type = request.form.get(
-        "food_type",
-        ""
-    ).strip()
-
-    quantity_value = request.form.get(
-        "quantity",
-        ""
-    ).strip()
-
-    quantity_unit = request.form.get(
-        "quantity_unit",
-        ""
-    ).strip()
-
-    preparation_date = request.form.get(
-        "preparation_date",
-        ""
-    ).strip()
-
-    preparation_time = request.form.get(
-        "preparation_time",
-        ""
-    ).strip()
+    food_type = request.form.get("food_type", "").strip()
+    quantity_value = request.form.get("quantity", "").strip()
+    quantity_unit = request.form.get("quantity_unit", "").strip()
+    preparation_date = request.form.get("preparation_date", "").strip()
+    preparation_time = request.form.get("preparation_time", "").strip()
 
     served_to_customers = request.form.get(
-        "served_to_customers",
-        ""
+        "served_to_customers", ""
     ).strip()
 
     handling_information = request.form.get(
-        "handling_information",
-        ""
+        "handling_information", ""
     ).strip()
 
     storage_handling_information = request.form.get(
-        "storage_handling_information",
-        ""
+        "storage_handling_information", ""
     ).strip()
 
     applicable_consumption_date = request.form.get(
-        "applicable_consumption_date",
-        ""
+        "applicable_consumption_date", ""
     ).strip()
 
     applicable_consumption_time = request.form.get(
-        "applicable_consumption_time",
-        ""
+        "applicable_consumption_time", ""
     ).strip()
 
-    available_from = request.form.get(
-        "available_from",
-        ""
-    ).strip()
+    available_from = request.form.get("available_from", "").strip()
+    available_until = request.form.get("available_until", "").strip()
+    donor_declaration = request.form.get("donor_declaration")
+    donor_notes = request.form.get("donor_notes", "").strip()
 
-    available_until = request.form.get(
-        "available_until",
-        ""
-    ).strip()
+    if food_type not in ("VEGETARIAN", "NON_VEGETARIAN"):
+        flash("Please select a valid food type.", "error")
+        return redirect(url_for("donor.declare_surplus"))
 
-    donor_declaration = request.form.get(
-        "donor_declaration"
-    )
-
-    donor_notes = request.form.get(
-        "donor_notes",
-        ""
-    ).strip()
-
-    # -----------------------------------------------------
-    # BASIC VALIDATION
-    # -----------------------------------------------------
-
-    if food_type not in (
-        "VEGETARIAN",
-        "NON_VEGETARIAN"
-    ):
-
-        flash(
-            "Please select a valid food type.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
-
-    if quantity_unit not in (
-        "KG",
-        "LITRES",
-        "PIECES"
-    ):
-
-        flash(
-            "Please select a valid quantity unit.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+    if quantity_unit not in ("KG", "LITRES", "PIECES"):
+        flash("Please select a valid quantity unit.", "error")
+        return redirect(url_for("donor.declare_surplus"))
 
     try:
-
-        quantity = float(
-            quantity_value
-        )
-
+        quantity = float(quantity_value)
     except (TypeError, ValueError):
+        flash("Please enter a valid quantity.", "error")
+        return redirect(url_for("donor.declare_surplus"))
 
-        flash(
-            "Please enter a valid quantity.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+    if not math.isfinite(quantity):
+        flash("Please enter a valid quantity.", "error")
+        return redirect(url_for("donor.declare_surplus"))
 
     if quantity <= 0:
+        flash("Quantity must be greater than zero.", "error")
+        return redirect(url_for("donor.declare_surplus"))
 
-        flash(
-            "Quantity must be greater than zero.",
-            "error"
-        )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
-
-    if served_to_customers not in (
-        "0",
-        "1"
-    ):
-
+    if served_to_customers not in ("0", "1"):
         flash(
             "Please specify whether the food was served to customers.",
-            "error"
+            "error",
         )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+        return redirect(url_for("donor.declare_surplus"))
 
     if donor_declaration != "1":
-
         flash(
             "You must confirm the donor declaration before submitting.",
-            "error"
+            "error",
         )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+        return redirect(url_for("donor.declare_surplus"))
 
     if not preparation_date or not preparation_time:
-
         flash(
             "Preparation date and preparation time are required.",
-            "error"
+            "error",
         )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+        return redirect(url_for("donor.declare_surplus"))
 
     if not available_from or not available_until:
-
         flash(
             "Availability start and end times are required.",
-            "error"
+            "error",
         )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
-
-    # -----------------------------------------------------
-    # VALIDATE DATE / TIME VALUES
-    # -----------------------------------------------------
+        return redirect(url_for("donor.declare_surplus"))
 
     try:
-
-        datetime.strptime(
-            preparation_date,
-            "%Y-%m-%d"
-        )
-
-        datetime.strptime(
-            preparation_time,
-            "%H:%M"
-        )
+        datetime.strptime(preparation_date, "%Y-%m-%d")
+        datetime.strptime(preparation_time, "%H:%M")
 
         available_from_dt = datetime.strptime(
             available_from,
-            "%Y-%m-%dT%H:%M"
+            "%Y-%m-%dT%H:%M",
         )
 
         available_until_dt = datetime.strptime(
             available_until,
-            "%Y-%m-%dT%H:%M"
+            "%Y-%m-%dT%H:%M",
         )
 
         if available_until_dt <= available_from_dt:
-
             flash(
                 "Available-until time must be later than available-from time.",
-                "error"
+                "error",
             )
+            return redirect(url_for("donor.declare_surplus"))
 
-            return redirect(
-                url_for("donor.declare_surplus")
+        if available_until_dt <= datetime.now():
+            flash(
+                "Available-until time must be in the future.",
+                "error",
             )
+            return redirect(url_for("donor.declare_surplus"))
 
-        if (
-            applicable_consumption_date
-            and applicable_consumption_time
-        ):
-
+        if applicable_consumption_date and applicable_consumption_time:
             datetime.strptime(
                 applicable_consumption_date,
-                "%Y-%m-%d"
+                "%Y-%m-%d",
             )
-
             datetime.strptime(
                 applicable_consumption_time,
-                "%H:%M"
+                "%H:%M",
             )
 
-        elif (
-            applicable_consumption_date
-            or applicable_consumption_time
-        ):
-
+        elif applicable_consumption_date or applicable_consumption_time:
             flash(
                 "Please provide both applicable consumption date and time.",
-                "error"
+                "error",
             )
-
-            return redirect(
-                url_for("donor.declare_surplus")
-            )
+            return redirect(url_for("donor.declare_surplus"))
 
     except ValueError:
-
         flash(
             "Please enter valid date and time values.",
-            "error"
+            "error",
         )
-
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
-
-    # -----------------------------------------------------
-    # CREATE RECOVERY ID AND SAVE SUBMISSION
-    # -----------------------------------------------------
+        return redirect(url_for("donor.declare_surplus"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
         recovery_id = None
 
         for _ in range(20):
-
-            candidate = (
-                "REC-"
-                + secrets.token_hex(5).upper()
-            )
+            candidate = "REC-" + secrets.token_hex(5).upper()
 
             cursor.execute(
                 """
@@ -1292,20 +1097,15 @@ def declare_surplus():
                 WHERE recovery_id = %s
                 LIMIT 1
                 """,
-                (candidate,)
+                (candidate,),
             )
 
             if not cursor.fetchone():
-
                 recovery_id = candidate
-
                 break
 
         if not recovery_id:
-
-            raise Exception(
-                "Unable to generate a unique recovery ID."
-            )
+            raise Exception("Unable to generate a unique recovery ID.")
 
         cursor.execute(
             """
@@ -1351,41 +1151,34 @@ def declare_surplus():
                 available_from_dt,
                 available_until_dt,
                 1,
-                donor_notes or None
-            )
+                donor_notes or None,
+            ),
         )
 
         mysql.connection.commit()
 
         flash(
-            f"Surplus food declared successfully. "
-            f"Recovery ID: {recovery_id}",
-            "success"
+            f"Surplus food declared successfully. Recovery ID: {recovery_id}",
+            "success",
         )
 
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+        return redirect(url_for("donor.declare_surplus"))
 
     except Exception as error:
-
         if mysql.connection:
-
             mysql.connection.rollback()
 
+        logger.exception("Surplus declaration failed")
+
         flash(
-            f"Unable to declare surplus: {error}",
-            "error"
+            "Unable to declare surplus. Please try again.",
+            "error",
         )
 
-        return redirect(
-            url_for("donor.declare_surplus")
-        )
+        return redirect(url_for("donor.declare_surplus"))
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -1393,28 +1186,19 @@ def declare_surplus():
 # RECOVERY MANAGEMENT
 # =========================================================
 
-@donor_bp.route(
-    "/recovery-management"
-)
+@donor_bp.route("/recovery-management")
 @donor_required
 def recovery_management():
 
-    donor_id = session.get(
-        "donor_id"
-    )
+    donor_id = session.get("donor_id")
 
     if not donor_id:
-
         session.clear()
-
-        return redirect(
-            url_for("donor.login")
-        )
+        return redirect(url_for("donor.login"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
         cursor.execute(
@@ -1443,27 +1227,25 @@ def recovery_management():
             WHERE donor_id = %s
             ORDER BY created_at DESC
             """,
-            (donor_id,)
+            (donor_id,),
         )
 
         recovery_records = cursor.fetchall()
 
         return render_template(
             "recovery_management.html",
-            recovery_records=recovery_records
+            recovery_records=recovery_records,
         )
 
     except Exception as error:
+        logger.exception("Donor Recovery Management failed")
 
         return (
-            "Unable to load Recovery Management. "
-            f"Error: {error}"
-        )
+            "Unable to load Recovery Management. Please try again."
+        ), 500
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -1471,34 +1253,22 @@ def recovery_management():
 # RECOVERY MATCHING
 # =========================================================
 
-@donor_bp.route(
-    "/recovery-matches"
-)
+@donor_bp.route("/recovery-matches")
 @donor_required
 def recovery_matches():
 
-    donor_id = session.get(
-        "donor_id"
-    )
+    donor_id = session.get("donor_id")
 
     if not donor_id:
-
         session.clear()
-
-        return redirect(
-            url_for("donor.login")
-        )
+        return redirect(url_for("donor.login"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
-        # -------------------------------------------------
-        # FIND THE DONOR'S LATEST ACTIVE FOOD SUBMISSION
-        # -------------------------------------------------
-
+        # Find the donor's latest active food submission.
         cursor.execute(
             """
             SELECT
@@ -1515,29 +1285,27 @@ def recovery_matches():
               AND status IN (
                   'SUBMITTED',
                   'MATCHING',
-                  'VERIFICATION_PENDING'
+                  'VERIFICATION_PENDING',
+                  'VERIFIED',
+                  'COLLECTED'
               )
               AND available_until >= NOW()
             ORDER BY created_at DESC
             LIMIT 1
             """,
-            (donor_id,)
+            (donor_id,),
         )
 
         food = cursor.fetchone()
 
         if not food:
-
             return render_template(
                 "recovery_matches.html",
                 food=None,
-                matches=[]
+                matches=[],
             )
 
-        # -------------------------------------------------
-        # LOAD ACTIVE NGO REQUIREMENTS
-        # -------------------------------------------------
-
+        # Load active NGO requirements.
         cursor.execute(
             """
             SELECT
@@ -1564,252 +1332,31 @@ def recovery_matches():
         )
 
         requirements = cursor.fetchall()
-
         matches = []
-
-        # -------------------------------------------------
-        # TRANSPARENT AI-ASSISTED MATCHING
-        #
-        # Quantity       = 30%
-        # Food Type      = 30%
-        # Urgency        = 20%
-        # Availability   = 20%
-        #
-        # Distance is currently not scored because the
-        # required coordinate/location data is not yet
-        # available in the current NGO account structure.
-        # -------------------------------------------------
+        now = datetime.now()
+        best_by_ngo = {}
 
         for requirement in requirements:
+            candidate = score_requirement(food, requirement, now)
 
-            quantity_score = 0.0
-            food_type_score = 0.0
-            urgency_score = 0.0
-            availability_score = 0.0
+            if candidate is None:
+                continue
 
-            # -------------------------------------------------
-            # QUANTITY COMPATIBILITY
-            # -------------------------------------------------
+            current_best = best_by_ngo.get(requirement["ngo_id"])
 
+            # One match per NGO and batch, using its best-fitting requirement.
             if (
-                requirement["quantity_unit"]
-                == food["quantity_unit"]
+                current_best is None
+                or candidate["match_score"] > current_best["match_score"]
             ):
+                best_by_ngo[requirement["ngo_id"]] = candidate
 
-                required_quantity = float(
-                    requirement["required_quantity"]
-                )
+        for candidate in best_by_ngo.values():
 
-                food_quantity = float(
-                    food["quantity"]
-                )
+            requirement = candidate["requirement"]
+            match_score = candidate["match_score"]
 
-                if food_quantity >= required_quantity:
-
-                    quantity_score = 100.0
-
-                elif food_quantity > 0:
-
-                    quantity_score = round(
-                        (
-                            food_quantity
-                            / required_quantity
-                        ) * 100,
-                        2
-                    )
-
-            # -------------------------------------------------
-            # FOOD TYPE COMPATIBILITY
-            # -------------------------------------------------
-
-            preference = (
-                requirement["food_type_preference"]
-            )
-
-            if preference == "ANY":
-
-                food_type_score = 100.0
-
-            elif preference == food["food_type"]:
-
-                food_type_score = 100.0
-
-            else:
-
-                food_type_score = 0.0
-
-            # -------------------------------------------------
-            # URGENCY SCORE
-            # -------------------------------------------------
-
-            now = datetime.now()
-
-            required_by = requirement[
-                "required_by"
-            ]
-
-            hours_remaining = (
-                required_by - now
-            ).total_seconds() / 3600
-
-            if hours_remaining <= 0:
-
-                urgency_score = 0.0
-
-            elif hours_remaining <= 2:
-
-                urgency_score = 100.0
-
-            elif hours_remaining <= 6:
-
-                urgency_score = 80.0
-
-            elif hours_remaining <= 12:
-
-                urgency_score = 60.0
-
-            elif hours_remaining <= 24:
-
-                urgency_score = 40.0
-
-            else:
-
-                urgency_score = 20.0
-
-            # -------------------------------------------------
-            # AVAILABILITY COMPATIBILITY
-            # -------------------------------------------------
-
-            availability_start = food[
-                "available_from"
-            ]
-
-            availability_end = food[
-                "available_until"
-            ]
-
-            if (
-                availability_start
-                <= required_by
-                <= availability_end
-            ):
-
-                availability_score = 100.0
-
-            elif (
-                required_by
-                >= availability_start
-                and required_by <= availability_end
-            ):
-
-                availability_score = 70.0
-
-            elif required_by >= availability_start:
-
-                availability_score = 70.0
-
-            else:
-
-                availability_score = 0.0
-
-            # -------------------------------------------------
-            # DISTANCE
-            # -------------------------------------------------
-
-            distance_km = None
-
-            # -------------------------------------------------
-            # OVERALL MATCH SCORE
-            # -------------------------------------------------
-
-            match_score = round(
-                (
-                    quantity_score * 0.30
-                    + food_type_score * 0.30
-                    + urgency_score * 0.20
-                    + availability_score * 0.20
-                ),
-                2
-            )
-
-            # -------------------------------------------------
-            # RECOMMENDATION REASON
-            # -------------------------------------------------
-
-            reasons = []
-
-            if quantity_score >= 100:
-
-                reasons.append(
-                    "quantity requirement is fully compatible"
-                )
-
-            elif quantity_score > 0:
-
-                reasons.append(
-                    "available quantity partially meets the requirement"
-                )
-
-            else:
-
-                reasons.append(
-                    "quantity unit is not compatible"
-                )
-
-            if food_type_score == 100:
-
-                reasons.append(
-                    "food type preference is compatible"
-                )
-
-            else:
-
-                reasons.append(
-                    "food type preference does not match"
-                )
-
-            if urgency_score >= 80:
-
-                reasons.append(
-                    "recovery requirement is time-sensitive"
-                )
-
-            elif urgency_score >= 40:
-
-                reasons.append(
-                    "recovery requirement has moderate urgency"
-                )
-
-            else:
-
-                reasons.append(
-                    "recovery requirement has lower urgency"
-                )
-
-            if availability_score >= 70:
-
-                reasons.append(
-                    "food availability overlaps the required recovery time"
-                )
-
-            else:
-
-                reasons.append(
-                    "availability window has limited overlap"
-                )
-
-            recommendation_reason = (
-                "; ".join(reasons)
-            )
-
-            # -------------------------------------------------
-            # GENERATE UNIQUE MATCH CODE
-            # -------------------------------------------------
-
-            match_code = None
-
-            # First check whether this exact combination
-            # already has a match.
+            # Find this NGO's existing match for the batch.
             cursor.execute(
                 """
                 SELECT
@@ -1819,85 +1366,72 @@ def recovery_matches():
                 FROM recovery_matches
                 WHERE food_submission_id = %s
                   AND ngo_id = %s
-                  AND (
-                      requirement_id = %s
-                      OR (
-                          requirement_id IS NULL
-                          AND %s IS NULL
-                      )
-                  )
+                ORDER BY match_id DESC
                 LIMIT 1
                 """,
                 (
                     food["food_submission_id"],
                     requirement["ngo_id"],
-                    requirement["requirement_id"],
-                    requirement["requirement_id"]
-                )
+                ),
             )
 
             existing_match = cursor.fetchone()
 
-            # -------------------------------------------------
-            # UPDATE EXISTING MATCH
-            # -------------------------------------------------
+            match_code = None
+            match_id = None
+            should_notify = False
 
             if existing_match:
 
-                match_code = existing_match[
-                    "match_code"
-                ]
+                match_code = existing_match["match_code"]
+                match_id = existing_match["match_id"]
+                current_status = existing_match["match_status"]
 
-                # Do not overwrite an already progressed
-                # match such as ASSIGNED, COMPLETED,
-                # FAILED or CANCELLED.
-                current_status = existing_match[
-                    "match_status"
-                ]
+                # A declined or failed match is finished for this NGO.
+                if current_status in ("DECLINED", "FAILED", "CANCELLED"):
+                    continue
 
-                if current_status in (
-                    "RECOMMENDED",
-                    "DECLINED"
-                ):
+                # Refresh only recommendations that have not progressed.
+                if current_status == "RECOMMENDED":
 
                     cursor.execute(
                         """
                         UPDATE recovery_matches
                         SET
+                            requirement_id = %s,
                             match_score = %s,
                             quantity_compatibility_score = %s,
                             food_type_compatibility_score = %s,
                             distance_km = %s,
                             urgency_score = %s,
                             availability_score = %s,
-                            match_status = 'RECOMMENDED',
                             recommendation_reason = %s,
                             generated_at = NOW()
                         WHERE match_id = %s
                         """,
                         (
+                            requirement["requirement_id"],
                             match_score,
-                            quantity_score,
-                            food_type_score,
-                            distance_km,
-                            urgency_score,
-                            availability_score,
-                            recommendation_reason,
-                            existing_match["match_id"]
-                        )
+                            candidate["quantity_score"],
+                            candidate["food_type_score"],
+                            candidate["distance_km"],
+                            candidate["urgency_score"],
+                            candidate["availability_score"],
+                            candidate["recommendation_reason"],
+                            match_id,
+                        ),
                     )
+
+                    # Repair a missing notification without duplicates.
+                    should_notify = True
 
             else:
 
-                # -------------------------------------------------
-                # CREATE NEW MATCH CODE
-                # -------------------------------------------------
-
+                # Generate a unique match code.
                 for _ in range(20):
 
                     candidate_match_code = (
-                        "MAT-"
-                        + secrets.token_hex(5).upper()
+                        "MAT-" + secrets.token_hex(5).upper()
                     )
 
                     cursor.execute(
@@ -1907,24 +1441,17 @@ def recovery_matches():
                         WHERE match_code = %s
                         LIMIT 1
                         """,
-                        (candidate_match_code,)
+                        (candidate_match_code,),
                     )
 
                     if not cursor.fetchone():
-
                         match_code = candidate_match_code
-
                         break
 
                 if not match_code:
-
                     raise Exception(
                         "Unable to generate a unique recovery match code."
                     )
-
-                # -------------------------------------------------
-                # INSERT NEW MATCH
-                # -------------------------------------------------
 
                 cursor.execute(
                     """
@@ -1955,77 +1482,60 @@ def recovery_matches():
                         requirement["ngo_id"],
                         requirement["requirement_id"],
                         match_score,
-                        quantity_score,
-                        food_type_score,
-                        distance_km,
-                        urgency_score,
-                        availability_score,
-                        recommendation_reason
-                    )
+                        candidate["quantity_score"],
+                        candidate["food_type_score"],
+                        candidate["distance_km"],
+                        candidate["urgency_score"],
+                        candidate["availability_score"],
+                        candidate["recommendation_reason"],
+                    ),
                 )
 
-            # -------------------------------------------------
-            # ADD MATCH TO PAGE RESULT
-            # -------------------------------------------------
+                match_id = cursor.lastrowid
+                should_notify = True
 
-            matches.append({
-                "match_code": match_code,
+            # Create a notification for a new recommendation or repair
+            # a missing notification for an existing recommendation.
+            if should_notify and match_id:
 
-                "requirement_id":
-                    requirement["requirement_id"],
+                create_match_notification(
+                    cursor=cursor,
+                    ngo_id=requirement["ngo_id"],
+                    match_id=match_id,
+                    match_code=match_code,
+                    recovery_id=food["recovery_id"],
+                    food_type=food["food_type"],
+                    quantity=food["quantity"],
+                    quantity_unit=food["quantity_unit"],
+                    match_score=match_score,
+                )
 
-                "ngo_id":
-                    requirement["ngo_id"],
+            matches.append(
+                {
+                    "match_code": match_code,
+                    "requirement_id": requirement["requirement_id"],
+                    "ngo_id": requirement["ngo_id"],
+                    "ngo_code": requirement["ngo_code"],
+                    "food_type_preference": requirement[
+                        "food_type_preference"
+                    ],
+                    "required_quantity": requirement["required_quantity"],
+                    "quantity_unit": requirement["quantity_unit"],
+                    "required_by": requirement["required_by"],
+                    "service_area": requirement["service_area"],
+                    "max_distance_km": requirement["max_distance_km"],
+                    "match_score": match_score,
+                    "quantity_compatibility_score": candidate["quantity_score"],
+                    "food_type_compatibility_score": candidate["food_type_score"],
+                    "distance_km": candidate["distance_km"],
+                    "urgency_score": candidate["urgency_score"],
+                    "availability_score": candidate["availability_score"],
+                    "recommendation_reason": candidate["recommendation_reason"],
+                }
+            )
 
-                "ngo_code":
-                    requirement["ngo_code"],
-
-                "food_type_preference":
-                    requirement["food_type_preference"],
-
-                "required_quantity":
-                    requirement["required_quantity"],
-
-                "quantity_unit":
-                    requirement["quantity_unit"],
-
-                "required_by":
-                    requirement["required_by"],
-
-                "service_area":
-                    requirement["service_area"],
-
-                "max_distance_km":
-                    requirement["max_distance_km"],
-
-                "match_score":
-                    match_score,
-
-                "quantity_compatibility_score":
-                    quantity_score,
-
-                "food_type_compatibility_score":
-                    food_type_score,
-
-                "distance_km":
-                    distance_km,
-
-                "urgency_score":
-                    urgency_score,
-
-                "availability_score":
-                    availability_score,
-
-                "recommendation_reason":
-                    recommendation_reason
-            })
-
-        # -------------------------------------------------
-        # MARK FOOD SUBMISSION AS MATCHING
-        # -------------------------------------------------
-
-        if requirements:
-
+        # Mark the food submission as matching when an NGO can use it.
+        if matches:
             cursor.execute(
                 """
                 UPDATE food_submissions
@@ -2033,47 +1543,34 @@ def recovery_matches():
                 WHERE food_submission_id = %s
                   AND status = 'SUBMITTED'
                 """,
-                (
-                    food["food_submission_id"],
-                )
+                (food["food_submission_id"],),
             )
-
-        # -------------------------------------------------
-        # COMMIT ALL GENERATED MATCHES
-        # -------------------------------------------------
 
         mysql.connection.commit()
 
-        # -------------------------------------------------
-        # SORT HIGHEST MATCH SCORE FIRST
-        # -------------------------------------------------
-
         matches.sort(
             key=lambda item: item["match_score"],
-            reverse=True
+            reverse=True,
         )
 
         return render_template(
             "recovery_matches.html",
             food=food,
-            matches=matches
+            matches=matches,
         )
 
     except Exception as error:
-
         if mysql.connection:
-
             mysql.connection.rollback()
 
+        logger.exception("Recovery match generation failed")
+
         return (
-            "Unable to generate recovery matches. "
-            f"Error: {error}"
-        )
+            "Unable to generate recovery matches. Please try again."
+        ), 500
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -2081,20 +1578,14 @@ def recovery_matches():
 # DONOR DASHBOARD
 # =========================================================
 
-@donor_bp.route(
-    "/dashboard"
-)
+@donor_bp.route("/dashboard")
 @donor_required
 def dashboard():
 
     return render_template(
         "donor_dashboard.html",
-        donor_username=session.get(
-            "donor_username"
-        ),
-        donor_code=session.get(
-            "donor_code"
-        )
+        donor_username=session.get("donor_username"),
+        donor_code=session.get("donor_code"),
     )
 
 
@@ -2102,28 +1593,19 @@ def dashboard():
 # DONOR PROFILE
 # =========================================================
 
-@donor_bp.route(
-    "/profile"
-)
+@donor_bp.route("/profile")
 @donor_required
 def profile():
 
-    donor_id = session.get(
-        "donor_id"
-    )
+    donor_id = session.get("donor_id")
 
     if not donor_id:
-
         session.clear()
-
-        return redirect(
-            url_for("donor.login")
-        )
+        return redirect(url_for("donor.login"))
 
     cursor = None
 
     try:
-
         cursor = mysql.connection.cursor()
 
         cursor.execute(
@@ -2135,7 +1617,6 @@ def profile():
                 da.account_status,
                 da.activated_at,
                 da.last_login_at,
-
                 dapp.application_code,
                 dapp.business_name,
                 dapp.business_type,
@@ -2154,51 +1635,42 @@ def profile():
                 dapp.application_status,
                 dapp.submitted_at,
                 dapp.reviewed_at
-
             FROM donor_accounts da
-
             INNER JOIN donor_applications dapp
-                ON da.donor_application_id =
-                   dapp.donor_application_id
-
+                ON da.donor_application_id = dapp.donor_application_id
             WHERE da.donor_id = %s
-
             LIMIT 1
             """,
-            (donor_id,)
+            (donor_id,),
         )
 
         donor = cursor.fetchone()
 
         if not donor:
-
             session.clear()
 
             flash(
                 "Donor account information could not be found.",
-                "error"
+                "error",
             )
 
-            return redirect(
-                url_for("donor.login")
-            )
+            return redirect(url_for("donor.login"))
 
         return render_template(
             "donor_profile.html",
-            donor=donor
+            donor=donor,
         )
 
     except Exception as error:
+        logger.exception("Donor profile loading failed")
 
         return (
-            "Unable to load donor profile. "
-            f"Error: {error}"
+            "Unable to load the donor profile. Please try again.",
+            500,
         )
 
     finally:
-
         if cursor:
-
             cursor.close()
 
 
@@ -2206,13 +1678,433 @@ def profile():
 # DONOR LOGOUT
 # =========================================================
 
-@donor_bp.route(
-    "/logout"
-)
+@donor_bp.route("/logout", methods=["POST"])
 def logout():
 
     session.clear()
 
-    return redirect(
-        url_for("donor.login")
-    )
+    return redirect(url_for("donor.login"))
+
+
+# =========================================================
+# DONOR RECOVERY STATUS
+# =========================================================
+
+@donor_bp.route("/recovery-status")
+@donor_required
+def recovery_status():
+
+    donor_id = session.get("donor_id")
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT
+                fs.food_submission_id,
+                fs.recovery_id,
+                fs.food_type,
+                fs.quantity,
+                fs.quantity_unit,
+                fs.status AS food_status,
+                fs.available_from,
+                fs.available_until,
+                fs.created_at,
+                fs.updated_at,
+                rm.match_code,
+                rm.match_status,
+                rm.accepted_quantity,
+                rm.generated_at,
+                rm.assigned_at,
+                rm.decision_at,
+                rm.decision_notes
+            FROM food_submissions fs
+            LEFT JOIN recovery_matches rm
+                ON rm.food_submission_id = fs.food_submission_id
+            WHERE fs.donor_id = %s
+            ORDER BY fs.created_at DESC, rm.generated_at DESC
+            """,
+            (donor_id,),
+        )
+
+        recovery_records = cursor.fetchall()
+
+        return render_template(
+            "donor_recovery_status.html",
+            recovery_records=recovery_records,
+        )
+
+    except Exception as error:
+        logger.exception("Donor Recovery Status loading failed")
+
+        return (
+            "Unable to load Recovery Status. Please try again."
+        ), 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# =========================================================
+# DONOR COMPLETED RECOVERY
+# =========================================================
+
+@donor_bp.route("/completed-recovery")
+@donor_required
+def completed_recovery():
+
+    donor_id = session.get("donor_id")
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT
+                fs.food_submission_id,
+                fs.recovery_id,
+                fs.food_type,
+                fs.quantity,
+                fs.quantity_unit,
+                fs.status AS food_status,
+                fs.created_at,
+                fs.updated_at,
+                rm.match_code,
+                rm.match_status,
+                rm.accepted_quantity,
+                rm.decision_at,
+                rm.decision_notes
+            FROM food_submissions fs
+            INNER JOIN recovery_matches rm
+                ON rm.food_submission_id = fs.food_submission_id
+            WHERE fs.donor_id = %s
+              AND rm.match_status = 'COMPLETED'
+            ORDER BY rm.decision_at DESC, rm.created_at DESC
+            """,
+            (donor_id,),
+        )
+
+        completed_records = cursor.fetchall()
+
+        return render_template(
+            "donor_completed_recovery.html",
+            completed_records=completed_records,
+        )
+
+    except Exception as error:
+        logger.exception("Donor Completed Recovery loading failed")
+
+        return (
+            "Unable to load Completed Recovery. Please try again."
+        ), 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# =========================================================
+# DONOR NOTIFICATIONS
+# =========================================================
+
+@donor_bp.route("/notifications")
+@donor_required
+def notifications():
+
+    donor_id = session.get("donor_id")
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT
+                fs.recovery_id,
+                fs.food_type,
+                fs.quantity,
+                fs.quantity_unit,
+                fs.status AS food_status,
+                fs.updated_at,
+                rm.match_code,
+                rm.match_status,
+                rm.accepted_quantity,
+                rm.generated_at,
+                rm.assigned_at,
+                rm.decision_at,
+                rm.decision_notes
+            FROM food_submissions fs
+            LEFT JOIN recovery_matches rm
+                ON rm.food_submission_id = fs.food_submission_id
+            WHERE fs.donor_id = %s
+            ORDER BY
+                COALESCE(
+                    rm.decision_at,
+                    rm.assigned_at,
+                    rm.generated_at,
+                    fs.updated_at
+                ) DESC
+            LIMIT 100
+            """,
+            (donor_id,),
+        )
+
+        notifications_list = cursor.fetchall()
+
+        return render_template(
+            "donor_notifications.html",
+            notifications=notifications_list,
+        )
+
+    except Exception as error:
+        logger.exception("Donor notifications loading failed")
+
+        return (
+            "Unable to load Notifications. Please try again."
+        ), 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# =========================================================
+# DONOR APPLICATION CORRECTIONS
+# =========================================================
+
+@donor_bp.route("/update-application", methods=["GET", "POST"])
+def update_application_access():
+    """Prove the registered phone number before editing an application."""
+    pending_id = session.get("donor_update_pending_id")
+
+    if request.method == "GET":
+        return render_template(
+            "code_flow.html",
+            page_title="Update Donor Application",
+            heading="Update your donor application",
+            intro=(
+                "If the ResQMeal team asked you to correct your application, "
+                "we'll send a 6-digit code to your registered mobile number."
+            ),
+            phone_url=url_for("donor.update_application_access"),
+            code_url=url_for("donor.update_application_access"),
+            code_sent=bool(pending_id),
+            back_url=url_for("donor.login"),
+            back_label="← Back to Donor Login",
+        )
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        if request.form.get("action") == "send_code":
+            phone = normalize_phone(request.form.get("phone", ""))
+
+            cursor.execute(
+                """
+                SELECT donor_application_id, application_status
+                FROM donor_applications
+                WHERE REPLACE(phone, ' ', '') = %s
+                LIMIT 1
+                """,
+                (phone,),
+            )
+
+            application = cursor.fetchone()
+
+            if (
+                not application
+                or application["application_status"] != "CORRECTION_REQUIRED"
+            ):
+                flash(
+                    "No application waiting for corrections was found for this number.",
+                    "error",
+                )
+                return redirect(url_for("donor.update_application_access"))
+
+            issue_code(
+                cursor,
+                "DONOR_APPLICATION_ACCESS",
+                application["donor_application_id"],
+                phone,
+            )
+            mysql.connection.commit()
+
+            session["donor_update_pending_id"] = application["donor_application_id"]
+            flash("We sent a 6-digit code to your mobile number.", "success")
+            return redirect(url_for("donor.update_application_access"))
+
+        if not pending_id:
+            flash("Request a verification code first.", "error")
+            return redirect(url_for("donor.update_application_access"))
+
+        verify_code(
+            cursor,
+            "DONOR_APPLICATION_ACCESS",
+            pending_id,
+            request.form.get("code", ""),
+        )
+        mysql.connection.commit()
+
+        session.pop("donor_update_pending_id", None)
+        session["donor_update_application_id"] = pending_id
+
+        return redirect(url_for("donor.update_application"))
+
+    except OtpError as error:
+        mysql.connection.commit()
+        flash(str(error), "error")
+        return redirect(url_for("donor.update_application_access"))
+
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("donor.update_application_access"))
+
+    except Exception:
+        if mysql.connection:
+            mysql.connection.rollback()
+
+        logger.exception("Donor application access failed")
+        flash("Something went wrong. Please try again.", "error")
+        return redirect(url_for("donor.update_application_access"))
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+@donor_bp.route("/update-application/edit", methods=["GET", "POST"])
+def update_application():
+
+    application_id = session.get("donor_update_application_id")
+
+    if not application_id:
+        flash("Verify your mobile number to update your application.", "error")
+        return redirect(url_for("donor.update_application_access"))
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT *
+            FROM donor_applications
+            WHERE donor_application_id = %s
+            LIMIT 1
+            """,
+            (application_id,),
+        )
+
+        application = cursor.fetchone()
+
+        if not application or application["application_status"] != "CORRECTION_REQUIRED":
+            session.pop("donor_update_application_id", None)
+            flash("This application is not waiting for corrections.", "error")
+            return redirect(url_for("donor.login"))
+
+        if request.method == "GET":
+            return render_template(
+                "donor_update_application.html",
+                application=application,
+            )
+
+        values = {
+            field: request.form.get(field, "").strip()
+            for field in (
+                "business_name", "owner", "email", "address", "city",
+                "state", "postal_code", "year_established",
+                "food_service_since_year", "event_name", "event_type",
+                "event_date",
+            )
+        }
+
+        if not all(values[field] for field in ("business_name", "owner", "email", "address", "city")):
+            flash("Business name, owner, email, address and city are required.", "error")
+            return redirect(url_for("donor.update_application"))
+
+        if not is_valid_email(values["email"]):
+            flash("Enter a valid email address.", "error")
+            return redirect(url_for("donor.update_application"))
+
+        cursor.execute(
+            """
+            SELECT donor_application_id
+            FROM donor_applications
+            WHERE email = %s
+              AND donor_application_id <> %s
+            LIMIT 1
+            """,
+            (values["email"], application_id),
+        )
+
+        if cursor.fetchone():
+            flash("Another application already uses this email.", "error")
+            return redirect(url_for("donor.update_application"))
+
+        is_event = application["business_type"] == "EVENT_PARTY"
+
+        cursor.execute(
+            """
+            UPDATE donor_applications
+            SET business_name = %s,
+                owner = %s,
+                email = %s,
+                address = %s,
+                city = %s,
+                state = %s,
+                postal_code = %s,
+                year_established = %s,
+                food_service_since_year = %s,
+                event_name = %s,
+                event_type = %s,
+                event_date = %s,
+                application_status = 'PENDING'
+            WHERE donor_application_id = %s
+              AND application_status = 'CORRECTION_REQUIRED'
+            """,
+            (
+                values["business_name"],
+                values["owner"],
+                values["email"],
+                values["address"],
+                values["city"],
+                values["state"] or None,
+                values["postal_code"] or None,
+                None if is_event or not values["year_established"].isdigit()
+                else int(values["year_established"]),
+                None if is_event or not values["food_service_since_year"].isdigit()
+                else int(values["food_service_since_year"]),
+                (values["event_name"] or None) if is_event else None,
+                (values["event_type"] or None) if is_event else None,
+                (values["event_date"] or None) if is_event else None,
+                application_id,
+            ),
+        )
+
+        mysql.connection.commit()
+        session.pop("donor_update_application_id", None)
+
+        flash(
+            "Your corrected application has been sent for Admin review.",
+            "success",
+        )
+        return redirect(url_for("donor.login"))
+
+    except Exception:
+        if mysql.connection:
+            mysql.connection.rollback()
+
+        logger.exception("Donor application update failed")
+        flash("Unable to save your changes. Please try again.", "error")
+        return redirect(url_for("donor.update_application"))
+
+    finally:
+        if cursor:
+            cursor.close()

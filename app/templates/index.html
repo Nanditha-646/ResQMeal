@@ -805,910 +805,10 @@
                 width: 28%;
             }
         }
-    </style>
-</head>
-
-<body>
-
-    <!-- =========================
-         NAVBAR
-    ========================== -->
-
-    <nav class="navbar">
-        <div class="container nav-inner">
-
-            <a href="{{ url_for('home') }}" class="brand">
-                <div class="brand-logo">RQ</div>
-
-                <div>
-                    <div class="brand-name">
-                        <span>RESQ</span><span>MEAL</span>
-                    </div>
-                    <span class="brand-caption">
-                        AI-assisted food waste reduction
-                    </span>
-                </div>
-            </a>
-
-            <ul class="nav-links">
-                <li><a href="{{ url_for('home') }}#home">Home</a></li>
-                <li><a href="{{ url_for('home') }}#how-it-works">Process</a></li>
-                <li><a href="{{ url_for('home') }}#network">Network</a></li>
-                <li><a href="{{ url_for('home') }}#ai-support">AI Layer</a></li>
-                <li><a href="{{ url_for('home') }}#verification">Verification</a></li>
-                <li><a href="{{ url_for('home') }}#join">Join</a></li>
-                <li>
-                    <a href="{{ url_for('auth.admin_login') }}" class="nav-admin">
-                        🔐 Admin Login
-                    </a>
-                </li>
-            </ul>
-
-        </div>
-    </nav>
-
-
-    <!-- =========================
-         HERO
-    ========================== -->
-
-    <header class="hero" id="home">
-
-        <div class="container hero-grid">
-
-            <div class="hero-content">
-
-                <div class="eyebrow">
-                    AI-ASSISTED SURPLUS FOOD RECOVERY
-                </div>
-
-                <h1>
-                    SURPLUS FOOD<br>
-                    INTO <span>RECOVERY</span>
-                </h1>
-
-                <p class="hero-text">
-                    ResQMeal coordinates suitable surplus food from approved
-                    donors with verified NGOs through structured recovery,
-                    physical batch verification and administrative oversight.
-                </p>
-
-                <div class="hero-actions">
-                    <a href="{{ url_for('home') }}#join" class="btn btn-primary">
-                        Join the Network
-                    </a>
-
-                    <a href="{{ url_for('home') }}#how-it-works" class="btn btn-outline">
-                        Explore the Process
-                    </a>
-                </div>
-
-                <div class="hero-admin">
-                    <a href="{{ url_for('auth.admin_login') }}">
-                        🔐 Administrative Access
-                    </a>
-                </div>
-
-            </div>
-
-
-            <!-- NEW COMPACT HERO ILLUSTRATION -->
-
-            <div class="hero-visual">
-
-                <div class="hero-illustration">
-
-                    <div class="illustration-label">
-                        RECOVERY NETWORK
-                    </div>
-
-                    <div class="scene">
-
-                        <div class="scene-side">
-                            <div class="food-box">
-                                <div class="box-top"></div>
-                                <div class="box-body"></div>
-                                <div class="food-line"></div>
-                                <div class="food-line two"></div>
-                            </div>
-
-                            <div class="scene-title">
-                                SURPLUS
-                            </div>
-                        </div>
-
-
-                        <div class="arrow-network">
-
-                            <div class="network-node">
-                                RQ
-                            </div>
-
-                            <div class="network-arrow"></div>
-
-                        </div>
-
-
-                        <div class="scene-side">
-
-                            <div class="ngo-crate"></div>
-
-                            <div class="scene-title">
-                                NGO RECOVERY
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </header>
-
-
-    <!-- =========================
-         RECOVERY PROCESS
-    ========================== -->
-
-    <section class="navy-section process-section" id="how-it-works">
-
-        <div class="container">
-
-            <div class="section-heading centered">
-
-                <div class="section-kicker">
-                    HOW RESQMEAL WORKS
-                </div>
-
-                <h2>
-                    RECOVERY PROCESS
-                </h2>
-
-                <p>
-                    A structured flow that moves suitable surplus from
-                    declaration to verified recovery.
-                </p>
-
-            </div>
-
-
-            <div class="process-grid">
-
-                <article class="process-card">
-
-                    <div class="process-number">
-                        01
-                    </div>
-
-                    <h3>
-                        Declare Surplus
-                    </h3>
-
-                    <p>
-                        Approved donors record available surplus,
-                        quantity and veg or non-veg classification.
-                    </p>
-
-                </article>
-
-
-                <article class="process-card">
-
-                    <div class="process-number">
-                        02
-                    </div>
-
-                    <h3>
-                        Find a Suitable NGO
-                    </h3>
-
-                    <p>
-                        Relevant NGO availability and recovery
-                        requirements are considered for matching.
-                    </p>
-
-                </article>
-
-
-                <article class="process-card">
-
-                    <div class="process-number">
-                        03
-                    </div>
-
-                    <h3>
-                        Verify the Batch
-                    </h3>
-
-                    <p>
-                        The NGO in-charge physically checks the
-                        batch before recovery is enabled.
-                    </p>
-
-                </article>
-
-
-                <article class="process-card">
-
-                    <div class="process-number">
-                        04
-                    </div>
-
-                    <h3>
-                        Complete the Recovery
-                    </h3>
-
-                    <p>
-                        Approved pickup is recorded and the
-                        recovered quantity is updated in the system.
-                    </p>
-
-                </article>
-
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         RESQMEAL NETWORK
-    ========================== -->
-
-    <section class="navy-section network-section" id="network">
-
-        <div class="container">
-
-            <div class="section-heading centered">
-
-                <div class="section-kicker">
-                    CONNECTED PARTICIPANTS
-                </div>
-
-                <h2>
-                    RESQMEAL NETWORK
-                </h2>
-
-                <p>
-                    A coordinated network connecting approved donors,
-                    verified NGOs and administrative oversight.
-                </p>
-
-            </div>
-
-
-            <div class="network-grid">
-
-                <article class="network-card">
-
-                    <span class="network-tag">
-                        DONOR SIDE
-                    </span>
-
-                    <h3>
-                        Approved Donors
-                    </h3>
-
-                    <p>
-                        Hotels, restaurants and event or party organizers
-                        can declare suitable surplus through the platform
-                        after approval.
-                    </p>
-
-                </article>
-
-
-                <article class="network-card">
-
-                    <span class="network-tag">
-                        RECEIVER SIDE
-                    </span>
-
-                    <h3>
-                        Verified NGOs
-                    </h3>
-
-                    <p>
-                        Approved NGOs can identify suitable recovery
-                        opportunities, verify batches and collect the
-                        required quantity.
-                    </p>
-
-                </article>
-
-
-                <article class="network-card">
-
-                    <span class="network-tag">
-                        CONTROL
-                    </span>
-
-                    <h3>
-                        Administrative Oversight
-                    </h3>
-
-                    <p>
-                        The administrator manages approvals, monitoring,
-                        verification records and system-level visibility.
-                    </p>
-
-                </article>
-
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         INTELLIGENT RECOVERY LAYER
-    ========================== -->
-
-    <section class="navy-section ai-section" id="ai-support">
-
-        <div class="container">
-
-            <div class="section-heading">
-
-                <div class="section-kicker">
-                    SMART DECISION SUPPORT
-                </div>
-
-                <h2>
-                    INTELLIGENT RECOVERY LAYER
-                </h2>
-
-                <p>
-                    AI-assisted matching helps identify relevant recovery
-                    possibilities using practical recovery factors.
-                </p>
-
-            </div>
-
-
-            <div class="ai-layout">
-
-                <div class="ai-intro">
-
-                    <div class="ai-symbol">
-                        AI
-                    </div>
-
-                    <h3>
-                        Recovery Matching Support
-                    </h3>
-
-                    <p>
-                        The intelligent layer supports the recovery process
-                        by considering the available surplus, NGO requirements,
-                        location and recovery constraints instead of treating
-                        every donor-NGO combination as identical.
-                    </p>
-
-                </div>
-
-
-                <div class="ai-matrix">
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">01</div>
-                        <h4>Quantity</h4>
-                        <p>
-                            Considers the quantity available and required.
-                        </p>
-                    </article>
-
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">02</div>
-                        <h4>Food Compatibility</h4>
-                        <p>
-                            Considers the declared food classification.
-                        </p>
-                    </article>
-
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">03</div>
-                        <h4>Distance</h4>
-                        <p>
-                            Considers practical donor-NGO proximity.
-                        </p>
-                    </article>
-
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">04</div>
-                        <h4>Recovery Window</h4>
-                        <p>
-                            Considers whether recovery can happen in time.
-                        </p>
-                    </article>
-
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">05</div>
-                        <h4>NGO Availability</h4>
-                        <p>
-                            Considers relevant NGO availability for pickup.
-                        </p>
-                    </article>
-
-
-                    <article class="ai-card">
-                        <div class="ai-card-number">06</div>
-                        <h4>Remaining Quantity</h4>
-                        <p>
-                            Keeps unrecovered balance available for
-                            additional suitable matching.
-                        </p>
-                    </article>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </section>
-    <!-- =========================
-         PHYSICAL VERIFICATION
-    ========================== -->
-
-    <section class="verification-section" id="verification">
-
-        <div class="verification-wrap container">
-
-            <div class="verification-heading">
-
-                <div class="section-kicker">
-                    BEFORE PICKUP
-                </div>
-
-                <h2>
-                    PHYSICAL VERIFICATION
-                </h2>
-
-                <p>
-                    Recovery begins with a verified batch.
-                    The NGO in-charge checks the food physically before pickup.
-                </p>
-
-            </div>
-
-
-            <!-- SMALL PROFESSIONAL VERIFICATION ILLUSTRATION -->
-
-            <div class="verification-visual">
-
-                <div class="verification-scene">
-
-                    <div class="counter"></div>
-
-                    <div class="donor-object">
-                        <div class="mini-container"></div>
-                        <div class="mini-container small"></div>
-                        <span>DONOR BATCH</span>
-                    </div>
-
-                    <div class="checker">
-
-                        <div class="person-head"></div>
-
-                        <div class="person-body">
-                            <div class="clipboard">
-                                <div class="clip-top"></div>
-                                <div class="check-line"></div>
-                                <div class="check-line"></div>
-                                <div class="check-line"></div>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <div class="check-badge">
-                        ✓
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <div class="verification-grid">
-
-                <article class="verification-card">
-                    <span>01</span>
-                    <strong>Odour</strong>
-                </article>
-
-                <article class="verification-card">
-                    <span>02</span>
-                    <strong>Food Condition</strong>
-                </article>
-
-                <article class="verification-card">
-                    <span>03</span>
-                    <strong>Packaging</strong>
-                </article>
-
-                <article class="verification-card">
-                    <span>04</span>
-                    <strong>Storage &amp; Handling</strong>
-                </article>
-
-                <article class="verification-card">
-                    <span>05</span>
-                    <strong>Quantity</strong>
-                </article>
-
-                <article class="verification-card">
-                    <span>06</span>
-                    <strong>Visible Contamination</strong>
-                </article>
-
-            </div>
-
-
-            <div class="verification-rule">
-                <strong>ALL MANDATORY CHECKS MUST PASS</strong>
-                <span>Recovery is enabled only after successful physical verification.</span>
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         JOIN RESQMEAL
-    ========================== -->
-
-    <section class="navy-section join-section" id="join">
-
-        <div class="container">
-
-            <div class="section-heading centered">
-
-                <div class="section-kicker">
-                    BECOME PART OF THE NETWORK
-                </div>
-
-                <h2>
-                    JOIN RESQMEAL
-                </h2>
-
-                <p>
-                    Choose your role and enter the appropriate registration flow.
-                </p>
-
-            </div>
-
-
-            <div class="join-grid">
-
-                <!-- 01 -->
-
-                <a href="{{ url_for('donor.register') }}" class="join-card">
-
-                    <div class="join-number">
-                        01
-                    </div>
-
-                    <div class="join-role">
-                        Hotel
-                    </div>
-
-                    <div class="join-icon">
-                        🏨
-                    </div>
-
-                </a>
-
-
-                <!-- 02 -->
-
-                <a href="{{ url_for('donor.register') }}" class="join-card">
-
-                    <div class="join-number">
-                        02
-                    </div>
-
-                    <div class="join-role">
-                        Restaurant
-                    </div>
-
-                    <div class="join-icon">
-                        🍽️
-                    </div>
-
-                </a>
-
-
-                <!-- 03 -->
-
-                <a href="{{ url_for('donor.register') }}" class="join-card">
-
-                    <div class="join-number">
-                        03
-                    </div>
-
-                    <div class="join-role">
-                        Event / Party
-                    </div>
-
-                    <div class="join-icon">
-                        🎉
-                    </div>
-
-                </a>
-
-
-                <!-- 04 -->
-
-                <a href="{{ url_for('ngo.register') }}" class="join-card">
-
-                    <div class="join-number">
-                        04
-                    </div>
-
-                    <div class="join-role">
-                        NGO
-                    </div>
-
-                    <div class="join-icon">
-                        🤝
-                    </div>
-
-                </a>
-
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         ABOUT RESQMEAL
-    ========================== -->
-
-    <section class="about-section" id="about">
-
-        <div class="container">
-
-            <div class="about-box">
-
-                <div class="about-brand">
-
-                    <div class="about-logo">
-                        RQ
-                    </div>
-
-                    <div class="about-wordmark">
-                        <span>RESQ</span><b>MEAL</b>
-                    </div>
-
-                    <small>
-                        AI-assisted food waste reduction
-                    </small>
-
-                </div>
-
-
-                <div class="about-content">
-
-                    <div class="section-kicker">
-                        ABOUT RESQMEAL
-                    </div>
-
-                    <h2>
-                        A coordinated recovery network.
-                    </h2>
-
-                    <p class="about-main">
-                        ResQMeal is built to move suitable surplus out of
-                        uncertainty and into a managed recovery process —
-                        connecting approved donors, verified NGOs and
-                        administrative oversight in one coordinated network.
-                    </p>
-
-
-                    <div class="about-points">
-
-                        <div class="about-point">
-                            <span>01</span>
-                            <p>
-                                Suitable surplus is declared by approved donors.
-                            </p>
-                        </div>
-
-                        <div class="about-point">
-                            <span>02</span>
-                            <p>
-                                Relevant NGO recovery opportunities are identified.
-                            </p>
-                        </div>
-
-                        <div class="about-point">
-                            <span>03</span>
-                            <p>
-                                Physical verification is recorded before pickup.
-                            </p>
-                        </div>
-
-                        <div class="about-point">
-                            <span>04</span>
-                            <p>
-                                Recovery progress remains structured and traceable.
-                            </p>
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         NETWORK ACCESS
-    ========================== -->
-
-    <section class="navy-section access-section" id="login">
-
-        <div class="container">
-
-            <div class="section-heading centered">
-
-                <div class="section-kicker">
-                    EXISTING MEMBERS
-                </div>
-
-                <h2>
-                    ENTER THE RESQMEAL NETWORK
-                </h2>
-
-                <p>
-                    Access the appropriate portal using your registered account.
-                </p>
-
-            </div>
-
-
-            <div class="access-list">
-
-                <!-- DONOR LOGIN -->
-
-                <a href="{{ url_for('donor.login') }}" class="access-card">
-
-                    <div class="access-icon">
-                        🔐
-                    </div>
-
-                    <div class="access-text">
-
-                        <span>
-                            DONOR PORTAL
-                        </span>
-
-                        <strong>
-                            Donor Login
-                        </strong>
-
-                        <small>
-                            Manage surplus declarations, recovery matches,
-                            status and completed recoveries.
-                        </small>
-
-                    </div>
-
-                    <div class="access-arrow">
-                        →
-                    </div>
-
-                </a>
-
-
-                <!-- NGO ACCESS -->
-
-                <a href="{{ url_for('ngo.register') }}" class="access-card">
-
-                    <div class="access-icon">
-                        🤝
-                    </div>
-
-                    <div class="access-text">
-
-                        <span>
-                            NGO ACCESS
-                        </span>
-
-                        <strong>
-                            NGO Access
-                        </strong>
-
-                        <small>
-                            Continue through the NGO registration and
-                            verification flow.
-                        </small>
-
-                    </div>
-
-                    <div class="access-arrow">
-                        →
-                    </div>
-
-                </a>
-
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- =========================
-         FOOTER
-    ========================== -->
-
-    <footer class="footer">
-
-        <div class="container footer-inner">
-
-            <div class="footer-brand">
-
-                <div class="footer-logo">
-                    RQ
-                </div>
-
-                <div>
-                    <div class="footer-name">
-                        <span>RESQ</span>MEAL
-                    </div>
-
-                    <small>
-                        AI-assisted food waste reduction
-                    </small>
-                </div>
-
-            </div>
-
-
-            <div class="footer-text">
-                AI-assisted surplus food recovery network.
-            </div>
-
-
-            <div class="footer-copy">
-                © 2026 ResQMeal
-            </div>
-
-        </div>
-
-    </footer>
-
-
-    <!-- =========================
-         FINAL STYLES
-         PART 2
-    ========================== -->
-
-    <style>
 
         /* =========================
            PHYSICAL VERIFICATION
-        ========================== */
+        ========================= */
 
         .verification-section {
             padding: 58px 0;
@@ -1744,8 +844,6 @@
             font-size: 14px;
             line-height: 1.65;
         }
-
-        /* COMPACT ILLUSTRATION */
 
         .verification-visual {
             background: var(--light-blue);
@@ -1936,10 +1034,9 @@
             font-size: 12px;
         }
 
-
         /* =========================
            JOIN RESQMEAL
-        ========================== */
+        ========================= */
 
         .join-section {
             background: var(--navy-2);
@@ -1994,10 +1091,9 @@
             text-align: center;
         }
 
-
         /* =========================
            ABOUT
-        ========================== */
+        ========================= */
 
         .about-section {
             padding: 58px 0;
@@ -2102,10 +1198,9 @@
             font-weight: 750;
         }
 
-
         /* =========================
            NETWORK ACCESS
-        ========================== */
+        ========================= */
 
         .access-section {
             background: var(--navy);
@@ -2179,10 +1274,9 @@
             text-align: center;
         }
 
-
         /* =========================
            FOOTER
-        ========================== */
+        ========================= */
 
         .footer {
             background: var(--navy);
@@ -2244,13 +1338,11 @@
             font-size: 11px;
         }
 
-
         /* =========================
            RESPONSIVE PART 2
-        ========================== */
+        ========================= */
 
         @media (max-width: 1000px) {
-
             .verification-grid {
                 grid-template-columns: repeat(3, 1fr);
             }
@@ -2279,7 +1371,6 @@
         }
 
         @media (max-width: 700px) {
-
             .verification-wrap {
                 padding: 28px 20px;
                 border-radius: 14px;
@@ -2343,7 +1434,6 @@
         }
 
         @media (max-width: 430px) {
-
             .verification-grid {
                 grid-template-columns: 1fr 1fr;
                 gap: 7px;
@@ -2367,8 +1457,639 @@
                 margin-top: 5px;
             }
         }
-
     </style>
+</head>
+
+<body>
+
+    <!-- =========================
+         NAVBAR
+    ========================== -->
+
+    <nav class="navbar">
+        <div class="container nav-inner">
+
+            <a href="{{ url_for('home') }}" class="brand">
+                <div class="brand-logo">RQ</div>
+
+                <div>
+                    <div class="brand-name">
+                        <span>RESQ</span><span>MEAL</span>
+                    </div>
+
+                    <span class="brand-caption">
+                        AI-assisted food waste reduction
+                    </span>
+                </div>
+            </a>
+
+            <ul class="nav-links">
+                <li><a href="{{ url_for('home') }}#home">Home</a></li>
+                <li><a href="{{ url_for('home') }}#how-it-works">Process</a></li>
+                <li><a href="{{ url_for('home') }}#network">Network</a></li>
+                <li><a href="{{ url_for('home') }}#ai-support">AI Layer</a></li>
+                <li><a href="{{ url_for('home') }}#verification">Verification</a></li>
+                <li><a href="{{ url_for('home') }}#join">Join</a></li>
+
+                <li>
+                    <a href="{{ url_for('auth.admin_login') }}" class="nav-admin">
+                        🔐 Admin Login
+                    </a>
+                </li>
+            </ul>
+
+        </div>
+    </nav>
+
+    <!-- =========================
+         HERO
+    ========================== -->
+
+    <header class="hero" id="home">
+        <div class="container hero-grid">
+
+            <div class="hero-content">
+
+                <div class="eyebrow">
+                    AI-ASSISTED SURPLUS FOOD RECOVERY
+                </div>
+
+                <h1>
+                    SURPLUS FOOD<br>
+                    INTO <span>RECOVERY</span>
+                </h1>
+
+                <p class="hero-text">
+                    ResQMeal coordinates suitable surplus food from approved
+                    donors with verified NGOs through structured recovery,
+                    physical batch verification and administrative oversight.
+                </p>
+
+                <div class="hero-actions">
+                    <a href="{{ url_for('home') }}#join" class="btn btn-primary">
+                        Join the Network
+                    </a>
+
+                    <a href="{{ url_for('home') }}#how-it-works" class="btn btn-outline">
+                        Explore the Process
+                    </a>
+                </div>
+
+                <div class="hero-admin">
+                    <a href="{{ url_for('auth.admin_login') }}">
+                        🔐 Administrative Access
+                    </a>
+                </div>
+
+            </div>
+
+            <div class="hero-visual">
+                <div class="hero-illustration">
+
+                    <div class="illustration-label">
+                        RECOVERY NETWORK
+                    </div>
+
+                    <div class="scene">
+
+                        <div class="scene-side">
+                            <div class="food-box">
+                                <div class="box-top"></div>
+                                <div class="box-body"></div>
+                                <div class="food-line"></div>
+                                <div class="food-line two"></div>
+                            </div>
+
+                            <div class="scene-title">
+                                SURPLUS
+                            </div>
+                        </div>
+
+                        <div class="arrow-network">
+                            <div class="network-node">RQ</div>
+                            <div class="network-arrow"></div>
+                        </div>
+
+                        <div class="scene-side">
+                            <div class="ngo-crate"></div>
+
+                            <div class="scene-title">
+                                NGO RECOVERY
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- =========================
+         RECOVERY PROCESS
+    ========================== -->
+
+    <section class="navy-section process-section" id="how-it-works">
+        <div class="container">
+
+            <div class="section-heading centered">
+                <div class="section-kicker">
+                    HOW RESQMEAL WORKS
+                </div>
+
+                <h2>RECOVERY PROCESS</h2>
+
+                <p>
+                    A structured flow that moves suitable surplus from
+                    declaration to verified recovery.
+                </p>
+            </div>
+
+            <div class="process-grid">
+
+                <article class="process-card">
+                    <div class="process-number">01</div>
+                    <h3>Declare Surplus</h3>
+                    <p>
+                        Approved donors record available surplus,
+                        quantity and veg or non-veg classification.
+                    </p>
+                </article>
+
+                <article class="process-card">
+                    <div class="process-number">02</div>
+                    <h3>Find a Suitable NGO</h3>
+                    <p>
+                        Relevant NGO availability and recovery
+                        requirements are considered for matching.
+                    </p>
+                </article>
+
+                <article class="process-card">
+                    <div class="process-number">03</div>
+                    <h3>Verify the Batch</h3>
+                    <p>
+                        The NGO in-charge physically checks the
+                        batch before recovery is enabled.
+                    </p>
+                </article>
+
+                <article class="process-card">
+                    <div class="process-number">04</div>
+                    <h3>Complete the Recovery</h3>
+                    <p>
+                        Approved pickup is recorded and the
+                        recovered quantity is updated in the system.
+                    </p>
+                </article>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         RESQMEAL NETWORK
+    ========================== -->
+
+    <section class="navy-section network-section" id="network">
+        <div class="container">
+
+            <div class="section-heading centered">
+                <div class="section-kicker">
+                    CONNECTED PARTICIPANTS
+                </div>
+
+                <h2>RESQMEAL NETWORK</h2>
+
+                <p>
+                    A coordinated network connecting approved donors,
+                    verified NGOs and administrative oversight.
+                </p>
+            </div>
+
+            <div class="network-grid">
+
+                <article class="network-card">
+                    <span class="network-tag">DONOR SIDE</span>
+                    <h3>Approved Donors</h3>
+                    <p>
+                        Hotels, restaurants and event or party organizers
+                        can declare suitable surplus through the platform
+                        after approval.
+                    </p>
+                </article>
+
+                <article class="network-card">
+                    <span class="network-tag">RECEIVER SIDE</span>
+                    <h3>Verified NGOs</h3>
+                    <p>
+                        Approved NGOs can identify suitable recovery
+                        opportunities, verify batches and collect the
+                        required quantity.
+                    </p>
+                </article>
+
+                <article class="network-card">
+                    <span class="network-tag">CONTROL</span>
+                    <h3>Administrative Oversight</h3>
+                    <p>
+                        The administrator manages approvals, monitoring,
+                        verification records and system-level visibility.
+                    </p>
+                </article>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         INTELLIGENT RECOVERY LAYER
+    ========================== -->
+
+    <section class="navy-section ai-section" id="ai-support">
+        <div class="container">
+
+            <div class="section-heading">
+                <div class="section-kicker">
+                    SMART DECISION SUPPORT
+                </div>
+
+                <h2>INTELLIGENT RECOVERY LAYER</h2>
+
+                <p>
+                    AI-assisted matching helps identify relevant recovery
+                    possibilities using practical recovery factors.
+                </p>
+            </div>
+
+            <div class="ai-layout">
+
+                <div class="ai-intro">
+                    <div class="ai-symbol">AI</div>
+
+                    <h3>Recovery Matching Support</h3>
+
+                    <p>
+                        The intelligent layer supports the recovery process
+                        by considering the available surplus, NGO requirements,
+                        location and recovery constraints instead of treating
+                        every donor-NGO combination as identical.
+                    </p>
+                </div>
+
+                <div class="ai-matrix">
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">01</div>
+                        <h4>Quantity</h4>
+                        <p>Considers the quantity available and required.</p>
+                    </article>
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">02</div>
+                        <h4>Food Compatibility</h4>
+                        <p>Considers the declared food classification.</p>
+                    </article>
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">03</div>
+                        <h4>Distance</h4>
+                        <p>Considers practical donor-NGO proximity.</p>
+                    </article>
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">04</div>
+                        <h4>Recovery Window</h4>
+                        <p>Considers whether recovery can happen in time.</p>
+                    </article>
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">05</div>
+                        <h4>NGO Availability</h4>
+                        <p>Considers relevant NGO availability for pickup.</p>
+                    </article>
+
+                    <article class="ai-card">
+                        <div class="ai-card-number">06</div>
+                        <h4>Remaining Quantity</h4>
+                        <p>
+                            Keeps unrecovered balance available for
+                            additional suitable matching.
+                        </p>
+                    </article>
+
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         PHYSICAL VERIFICATION
+    ========================== -->
+
+    <section class="verification-section" id="verification">
+        <div class="verification-wrap container">
+
+            <div class="verification-heading">
+                <div>
+                    <div class="section-kicker">BEFORE PICKUP</div>
+                    <h2>PHYSICAL VERIFICATION</h2>
+                </div>
+
+                <p>
+                    Recovery begins with a verified batch.
+                    The NGO in-charge checks the food physically before pickup.
+                </p>
+            </div>
+
+            <div class="verification-visual">
+                <div class="verification-scene">
+
+                    <div class="counter"></div>
+
+                    <div class="donor-object">
+                        <div class="mini-container"></div>
+                        <div class="mini-container small"></div>
+                        <span>DONOR BATCH</span>
+                    </div>
+
+                    <div class="checker">
+                        <div class="person-head"></div>
+
+                        <div class="person-body">
+                            <div class="clipboard">
+                                <div class="clip-top"></div>
+                                <div class="check-line"></div>
+                                <div class="check-line"></div>
+                                <div class="check-line"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="check-badge">✓</div>
+
+                </div>
+            </div>
+
+            <div class="verification-grid">
+
+                <article class="verification-card">
+                    <span>01</span>
+                    <strong>Odour</strong>
+                </article>
+
+                <article class="verification-card">
+                    <span>02</span>
+                    <strong>Food Condition</strong>
+                </article>
+
+                <article class="verification-card">
+                    <span>03</span>
+                    <strong>Packaging</strong>
+                </article>
+
+                <article class="verification-card">
+                    <span>04</span>
+                    <strong>Storage &amp; Handling</strong>
+                </article>
+
+                <article class="verification-card">
+                    <span>05</span>
+                    <strong>Quantity</strong>
+                </article>
+
+                <article class="verification-card">
+                    <span>06</span>
+                    <strong>Visible Contamination</strong>
+                </article>
+
+            </div>
+
+            <div class="verification-rule">
+                <strong>ALL MANDATORY CHECKS MUST PASS</strong>
+                <span>Recovery is enabled only after successful physical verification.</span>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- =========================
+         JOIN RESQMEAL
+         NGO REGISTRATION REMAINS HERE
+    ========================== -->
+
+    <section class="navy-section join-section" id="join">
+        <div class="container">
+
+            <div class="section-heading centered">
+                <div class="section-kicker">
+                    BECOME PART OF THE NETWORK
+                </div>
+
+                <h2>JOIN RESQMEAL</h2>
+
+                <p>
+                    Choose your role and enter the appropriate registration flow.
+                </p>
+            </div>
+
+            <div class="join-grid">
+
+                <a href="{{ url_for('donor.register') }}" class="join-card">
+                    <div class="join-number">01</div>
+                    <div class="join-role">Hotel</div>
+                    <div class="join-icon">🏨</div>
+                </a>
+
+                <a href="{{ url_for('donor.register') }}" class="join-card">
+                    <div class="join-number">02</div>
+                    <div class="join-role">Restaurant</div>
+                    <div class="join-icon">🍽️</div>
+                </a>
+
+                <a href="{{ url_for('donor.register') }}" class="join-card">
+                    <div class="join-number">03</div>
+                    <div class="join-role">Event / Party</div>
+                    <div class="join-icon">🎉</div>
+                </a>
+
+                <!-- NGO REGISTRATION LINK: UNCHANGED -->
+
+                <a href="{{ url_for('ngo.register') }}" class="join-card">
+                    <div class="join-number">04</div>
+                    <div class="join-role">NGO</div>
+                    <div class="join-icon">🤝</div>
+                </a>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         ABOUT RESQMEAL
+    ========================== -->
+
+    <section class="about-section" id="about">
+        <div class="container">
+
+            <div class="about-box">
+
+                <div class="about-brand">
+
+                    <div class="about-logo">RQ</div>
+
+                    <div class="about-wordmark">
+                        <span>RESQ</span><b>MEAL</b>
+                    </div>
+
+                    <small>AI-assisted food waste reduction</small>
+
+                </div>
+
+                <div class="about-content">
+
+                    <div class="section-kicker">ABOUT RESQMEAL</div>
+
+                    <h2>A coordinated recovery network.</h2>
+
+                    <p class="about-main">
+                        ResQMeal is built to move suitable surplus out of
+                        uncertainty and into a managed recovery process —
+                        connecting approved donors, verified NGOs and
+                        administrative oversight in one coordinated network.
+                    </p>
+
+                    <div class="about-points">
+
+                        <div class="about-point">
+                            <span>01</span>
+                            <p>Suitable surplus is declared by approved donors.</p>
+                        </div>
+
+                        <div class="about-point">
+                            <span>02</span>
+                            <p>Relevant NGO recovery opportunities are identified.</p>
+                        </div>
+
+                        <div class="about-point">
+                            <span>03</span>
+                            <p>Physical verification is recorded before pickup.</p>
+                        </div>
+
+                        <div class="about-point">
+                            <span>04</span>
+                            <p>Recovery progress remains structured and traceable.</p>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         NETWORK ACCESS
+         ONLY THE NGO LOGIN LINK IS CHANGED
+    ========================== -->
+
+    <section class="navy-section access-section" id="login">
+        <div class="container">
+
+            <div class="section-heading centered">
+
+                <div class="section-kicker">EXISTING MEMBERS</div>
+
+                <h2>ENTER THE RESQMEAL NETWORK</h2>
+
+                <p>
+                    Access the appropriate portal using your registered account.
+                </p>
+
+            </div>
+
+            <div class="access-list">
+
+                <!-- DONOR LOGIN: UNCHANGED -->
+
+                <a href="{{ url_for('donor.login') }}" class="access-card">
+
+                    <div class="access-icon">🔐</div>
+
+                    <div class="access-text">
+
+                        <span>DONOR PORTAL</span>
+
+                        <strong>Donor Login</strong>
+
+                        <small>
+                            Manage surplus declarations, recovery matches,
+                            status and completed recoveries.
+                        </small>
+
+                    </div>
+
+                    <div class="access-arrow">→</div>
+
+                </a>
+
+                <!-- NGO LOGIN: CHANGED FROM ngo.register TO ngo.login -->
+
+                <a href="{{ url_for('ngo.login') }}" class="access-card">
+
+                    <div class="access-icon">🤝</div>
+
+                    <div class="access-text">
+
+                        <span>NGO PORTAL</span>
+
+                        <strong>NGO Login</strong>
+
+                        <small>
+                            Sign in to manage recovery requirements,
+                            review recovery matches and track recovery activity.
+                        </small>
+
+                    </div>
+
+                    <div class="access-arrow">→</div>
+
+                </a>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================
+         FOOTER
+    ========================== -->
+
+    <footer class="footer">
+        <div class="container footer-inner">
+
+            <div class="footer-brand">
+
+                <div class="footer-logo">RQ</div>
+
+                <div>
+                    <div class="footer-name">
+                        <span>RESQ</span>MEAL
+                    </div>
+
+                    <small>AI-assisted food waste reduction</small>
+                </div>
+
+            </div>
+
+            <div class="footer-text">
+                AI-assisted surplus food recovery network.
+            </div>
+
+            <div class="footer-copy">
+                © 2026 ResQMeal
+            </div>
+
+        </div>
+    </footer>
 
 </body>
 </html>

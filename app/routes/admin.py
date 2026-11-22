@@ -1,3 +1,4 @@
+from datetime import datetime
 from functools import wraps
 import secrets
 
@@ -9,7 +10,8 @@ from flask import (
     session,
     request,
     flash,
-    send_from_directory
+    send_from_directory,
+    current_app
 )
 
 from werkzeug.security import generate_password_hash
@@ -85,8 +87,9 @@ def applications():
             applications=applications
         )
 
-    except Exception as error:
-        return f"Unable to load applications: {error}"
+    except Exception:
+        current_app.logger.exception("Admin request failed")
+        return "Unable to load applications. Please try again.", 500
 
     finally:
         if cursor:
@@ -139,8 +142,9 @@ def application_details(application_id):
             application=application
         )
 
-    except Exception as error:
-        return f"Unable to load application details: {error}"
+    except Exception:
+        current_app.logger.exception("Admin request failed")
+        return "Unable to load application details. Please try again.", 500
 
     finally:
         if cursor:
@@ -488,6 +492,22 @@ def approve_application(application_id):
             flash("Application not found.", "error")
             return redirect(url_for("admin.applications"))
 
+        if application["application_status"] in (
+            "REJECTED",
+            "CORRECTION_REQUIRED",
+            "PENDING_MOBILE_VERIFICATION",
+        ):
+            flash(
+                "Only applications awaiting review can be approved.",
+                "error"
+            )
+            return redirect(
+                url_for(
+                    "admin.application_details",
+                    application_id=application_id
+                )
+            )
+
         cursor.execute("""
             SELECT
                 donor_id,
@@ -580,13 +600,14 @@ def approve_application(application_id):
             )
         )
 
-    except Exception as error:
+    except Exception:
+        current_app.logger.exception("Admin request failed")
 
         if mysql.connection:
             mysql.connection.rollback()
 
         flash(
-            f"Unable to approve application: {error}",
+            "Unable to approve application. Please try again.",
             "error"
         )
 
@@ -650,6 +671,21 @@ def reject_application(application_id):
             flash("Application not found.", "error")
             return redirect(url_for("admin.applications"))
 
+        if application["application_status"] not in (
+            "PENDING",
+            "CORRECTION_REQUIRED",
+        ):
+            flash(
+                "This application has already been decided.",
+                "error"
+            )
+            return redirect(
+                url_for(
+                    "admin.application_details",
+                    application_id=application_id
+                )
+            )
+
         cursor.execute("""
             UPDATE donor_applications
             SET
@@ -679,13 +715,14 @@ def reject_application(application_id):
             )
         )
 
-    except Exception as error:
+    except Exception:
+        current_app.logger.exception("Admin request failed")
 
         if mysql.connection:
             mysql.connection.rollback()
 
         flash(
-            f"Unable to reject application: {error}",
+            "Unable to reject application. Please try again.",
             "error"
         )
 
@@ -749,6 +786,21 @@ def request_correction(application_id):
             flash("Application not found.", "error")
             return redirect(url_for("admin.applications"))
 
+        if application["application_status"] not in (
+            "PENDING",
+            "CORRECTION_REQUIRED",
+        ):
+            flash(
+                "This application has already been decided.",
+                "error"
+            )
+            return redirect(
+                url_for(
+                    "admin.application_details",
+                    application_id=application_id
+                )
+            )
+
         cursor.execute("""
             UPDATE donor_applications
             SET
@@ -779,13 +831,14 @@ def request_correction(application_id):
             )
         )
 
-    except Exception as error:
+    except Exception:
+        current_app.logger.exception("Admin request failed")
 
         if mysql.connection:
             mysql.connection.rollback()
 
         flash(
-            f"Unable to request correction: {error}",
+            "Unable to request correction. Please try again.",
             "error"
         )
 
@@ -837,8 +890,9 @@ def ngo_applications():
             applications=applications
         )
 
-    except Exception as error:
-        return f"Unable to load NGO applications: {error}"
+    except Exception:
+        current_app.logger.exception("Admin request failed")
+        return "Unable to load NGO applications. Please try again.", 500
 
     finally:
         if cursor:
@@ -917,8 +971,9 @@ def ngo_application_details(application_id):
             documents=documents
         )
 
-    except Exception as error:
-        return f"Unable to load NGO application details: {error}"
+    except Exception:
+        current_app.logger.exception("Admin request failed")
+        return "Unable to load NGO application details. Please try again.", 500
 
     finally:
         if cursor:
@@ -1261,13 +1316,14 @@ def verify_ngo_document(document_id):
             )
         )
 
-    except Exception as error:
+    except Exception:
+        current_app.logger.exception("Admin request failed")
 
         if mysql.connection:
             mysql.connection.rollback()
 
         flash(
-            f"Unable to verify NGO document: {error}",
+            "Unable to verify NGO document. Please try again.",
             "error"
         )
 
@@ -1365,10 +1421,11 @@ def view_ngo_document(document_id):
             as_attachment=False
         )
 
-    except Exception as error:
+    except Exception:
+        current_app.logger.exception("Admin request failed")
 
         flash(
-            f"Unable to open document: {error}",
+            "Unable to open document. Please try again.",
             "error"
         )
 
@@ -1383,10 +1440,529 @@ def view_ngo_document(document_id):
 
 
 # ============================================================
+# RECOVERY MONITORING
+# ============================================================
+
+def classify_recovery(record, now):
+    """
+    Return the (stage, outcome) shown to the Admin for one
+    food batch and NGO match.
+    """
+    match_status = record["match_status"]
+    food_status = record["food_status"]
+
+    if match_status == "COMPLETED":
+        return "completed", "Completed"
+
+    if match_status == "FAILED":
+        return "unsuccessful", "Verification failed"
+
+    if match_status == "DECLINED":
+        return "unsuccessful", "Declined by NGO"
+
+    if match_status == "CANCELLED" and food_status == "EXPIRED":
+        return "unsuccessful", "Window expired"
+
+    if match_status == "CANCELLED":
+        return "unsuccessful", "Cancelled"
+
+    if food_status == "DISTRIBUTED":
+        return "completed", "Completed"
+
+    if food_status in ("CANCELLED", "EXPIRED", "VERIFICATION_FAILED"):
+        return "unsuccessful", food_status.replace("_", " ").capitalize()
+
+    # Food already collected can still be distributed after the
+    # availability window has ended.
+    if record["collected_quantity"]:
+        return "active", "Distribution in progress"
+
+    if record["available_until"] < now:
+        return "unsuccessful", "Window expired"
+
+    if match_status == "ASSIGNED":
+        return "active", "Assigned to NGO"
+
+    if match_status == "RECOMMENDED":
+        return "active", "Awaiting NGO response"
+
+    return "active", "Awaiting match"
+
+
+@admin_bp.route("/recovery-monitoring")
+@admin_required
+def recovery_monitoring():
+    selected_stage = request.args.get("stage", "all")
+
+    if selected_stage not in ("all", "active", "completed", "unsuccessful"):
+        selected_stage = "all"
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("""
+            SELECT
+                fs.recovery_id,
+                fs.food_type,
+                fs.quantity,
+                fs.quantity_unit,
+                fs.available_until,
+                fs.status AS food_status,
+                dapp.business_name,
+                rm.match_code,
+                rm.match_status,
+                rm.accepted_quantity,
+                napp.ngo_name,
+                (
+                    SELECT COALESCE(SUM(cr.collected_quantity), 0)
+                    FROM collection_records cr
+                    INNER JOIN verification_records vr
+                        ON vr.verification_id = cr.verification_id
+                    WHERE vr.match_id = rm.match_id
+                      AND cr.status = 'COLLECTED'
+                ) AS collected_quantity,
+                (
+                    SELECT COALESCE(SUM(dr.distributed_quantity), 0)
+                    FROM distribution_records dr
+                    INNER JOIN collection_records cr
+                        ON cr.collection_id = dr.collection_id
+                    INNER JOIN verification_records vr
+                        ON vr.verification_id = cr.verification_id
+                    WHERE vr.match_id = rm.match_id
+                      AND dr.status IN ('DISTRIBUTED', 'PARTIALLY_DISTRIBUTED')
+                ) AS distributed_quantity
+            FROM food_submissions fs
+            INNER JOIN donor_accounts da
+                ON da.donor_id = fs.donor_id
+            INNER JOIN donor_applications dapp
+                ON dapp.donor_application_id = da.donor_application_id
+            LEFT JOIN recovery_matches rm
+                ON rm.food_submission_id = fs.food_submission_id
+            LEFT JOIN ngo_accounts na
+                ON na.ngo_id = rm.ngo_id
+            LEFT JOIN ngo_applications napp
+                ON napp.ngo_application_id = na.ngo_application_id
+            ORDER BY fs.created_at DESC, rm.match_id DESC
+        """)
+
+        records = cursor.fetchall()
+        now = datetime.now()
+
+        counts = {
+            "all": len(records),
+            "active": 0,
+            "completed": 0,
+            "unsuccessful": 0
+        }
+
+        for record in records:
+            record["stage"], record["outcome"] = classify_recovery(record, now)
+            counts[record["stage"]] += 1
+
+        if selected_stage != "all":
+            records = [
+                record for record in records
+                if record["stage"] == selected_stage
+            ]
+
+        return render_template(
+            "admin_recovery_monitoring.html",
+            records=records,
+            counts=counts,
+            selected_stage=selected_stage
+        )
+
+    except Exception:
+        current_app.logger.exception("Admin recovery monitoring failed")
+        return "Unable to load Recovery Monitoring. Check the server log.", 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# ============================================================
+# VERIFICATION RECORDS
+# ============================================================
+
+VERIFICATION_CHECKS = (
+    ("odour_condition", "Odour", "PASS"),
+    ("food_condition_check", "Food condition", "PASS"),
+    ("packaging_condition", "Packaging", "ACCEPTABLE"),
+    ("storage_handling_condition", "Storage and handling", "ACCEPTABLE"),
+    ("quantity_check", "Quantity", "PASS"),
+    ("contamination_check", "Contamination", "PASS"),
+)
+
+
+@admin_bp.route("/verification-records")
+@admin_required
+def verification_records():
+    selected_decision = request.args.get("decision", "all")
+
+    if selected_decision not in ("all", "passed", "failed"):
+        selected_decision = "all"
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("""
+            SELECT
+                vr.*,
+                fs.recovery_id,
+                napp.ngo_name,
+                rep.full_name AS representative_name
+            FROM verification_records vr
+            INNER JOIN food_submissions fs
+                ON fs.food_submission_id = vr.food_submission_id
+            INNER JOIN ngo_accounts na
+                ON na.ngo_id = vr.ngo_id
+            INNER JOIN ngo_applications napp
+                ON napp.ngo_application_id = na.ngo_application_id
+            LEFT JOIN ngo_representatives rep
+                ON rep.representative_id = vr.representative_id
+            ORDER BY vr.verification_datetime DESC, vr.verification_id DESC
+        """)
+
+        records = cursor.fetchall()
+
+        for record in records:
+            record["failed_checks"] = [
+                label
+                for column, label, passing_value in VERIFICATION_CHECKS
+                if record[column] != passing_value
+            ]
+            record["total_checks"] = len(VERIFICATION_CHECKS)
+            record["passed_checks"] = (
+                record["total_checks"] - len(record["failed_checks"])
+            )
+
+        passed = [
+            record for record in records
+            if record["decision"] == "ACCEPT_AND_COLLECT"
+        ]
+        failed = [
+            record for record in records
+            if record["decision"] != "ACCEPT_AND_COLLECT"
+        ]
+
+        counts = {
+            "all": len(records),
+            "passed": len(passed),
+            "failed": len(failed)
+        }
+
+        if selected_decision == "passed":
+            records = passed
+        elif selected_decision == "failed":
+            records = failed
+
+        return render_template(
+            "admin_verification_records.html",
+            records=records,
+            counts=counts,
+            selected_decision=selected_decision
+        )
+
+    except Exception:
+        current_app.logger.exception("Admin verification records failed")
+        return "Unable to load Verification Records. Check the server log.", 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# ============================================================
+# ADMIN NOTIFICATIONS
+# ============================================================
+
+@admin_bp.route("/notifications")
+@admin_required
+def notifications():
+    """
+    Alerts are worked out from current records, so each one clears
+    as soon as the item behind it has been dealt with.
+    """
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+        alerts = []
+
+        cursor.execute("""
+            SELECT
+                donor_application_id,
+                application_code,
+                business_name,
+                submitted_at
+            FROM donor_applications
+            WHERE application_status = 'PENDING'
+        """)
+
+        for application in cursor.fetchall():
+            alerts.append({
+                "severity": "review",
+                "title": "Donor application awaiting review",
+                "message": (
+                    f"{application['business_name']} "
+                    f"({application['application_code']}) "
+                    "is waiting for a decision."
+                ),
+                "created_at": application["submitted_at"],
+                "url": url_for(
+                    "admin.application_details",
+                    application_id=application["donor_application_id"]
+                ),
+                "link_label": "Review application"
+            })
+
+        cursor.execute("""
+            SELECT
+                ngo_application_id,
+                application_code,
+                ngo_name,
+                submitted_at
+            FROM ngo_applications
+            WHERE application_status IN (
+                'APPLICATION_SUBMITTED',
+                'DOCUMENT_REVIEW'
+            )
+        """)
+
+        for application in cursor.fetchall():
+            alerts.append({
+                "severity": "review",
+                "title": "NGO application awaiting review",
+                "message": (
+                    f"{application['ngo_name']} "
+                    f"({application['application_code']}) "
+                    "is waiting for document verification."
+                ),
+                "created_at": application["submitted_at"],
+                "url": url_for(
+                    "admin.ngo_application_details",
+                    application_id=application["ngo_application_id"]
+                ),
+                "link_label": "Review documents"
+            })
+
+        cursor.execute("""
+            SELECT
+                vr.verification_code,
+                vr.verification_datetime,
+                fs.recovery_id,
+                napp.ngo_name
+            FROM verification_records vr
+            INNER JOIN food_submissions fs
+                ON fs.food_submission_id = vr.food_submission_id
+            INNER JOIN ngo_accounts na
+                ON na.ngo_id = vr.ngo_id
+            INNER JOIN ngo_applications napp
+                ON napp.ngo_application_id = na.ngo_application_id
+            WHERE vr.decision = 'REJECT'
+        """)
+
+        for verification in cursor.fetchall():
+            alerts.append({
+                "severity": "problem",
+                "title": "Food failed on-site verification",
+                "message": (
+                    f"{verification['ngo_name']} rejected batch "
+                    f"{verification['recovery_id']} "
+                    f"({verification['verification_code']})."
+                ),
+                "created_at": verification["verification_datetime"],
+                "url": url_for(
+                    "admin.verification_records",
+                    decision="failed"
+                ),
+                "link_label": "View verification"
+            })
+
+        cursor.execute("""
+            SELECT
+                fs.recovery_id,
+                fs.available_until,
+                dapp.business_name
+            FROM food_submissions fs
+            INNER JOIN donor_accounts da
+                ON da.donor_id = fs.donor_id
+            INNER JOIN donor_applications dapp
+                ON dapp.donor_application_id = da.donor_application_id
+            WHERE fs.status IN (
+                'SUBMITTED',
+                'MATCHING',
+                'VERIFICATION_PENDING',
+                'VERIFIED',
+                'EXPIRED'
+            )
+              AND fs.available_until < NOW()
+              AND fs.available_until >= NOW() - INTERVAL 7 DAY
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM collection_records cr
+                  WHERE cr.food_submission_id = fs.food_submission_id
+                    AND cr.status = 'COLLECTED'
+              )
+        """)
+
+        for food in cursor.fetchall():
+            alerts.append({
+                "severity": "problem",
+                "title": "Food window ended without collection",
+                "message": (
+                    f"Batch {food['recovery_id']} from "
+                    f"{food['business_name']} was not collected in time."
+                ),
+                "created_at": food["available_until"],
+                "url": url_for(
+                    "admin.recovery_monitoring",
+                    stage="unsuccessful"
+                ),
+                "link_label": "View recovery"
+            })
+
+        alerts.sort(
+            key=lambda alert: alert["created_at"] or datetime.min,
+            reverse=True
+        )
+
+        return render_template(
+            "admin_notifications.html",
+            alerts=alerts
+        )
+
+    except Exception:
+        current_app.logger.exception("Admin notifications failed")
+        return "Unable to load Notifications. Check the server log.", 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# ============================================================
+# DATABASE RECORDS
+# ============================================================
+
+# Only these tables can be browsed. Table names in the queries
+# below always come from this list, never directly from the URL.
+ADMIN_RECORD_TABLES = (
+    ("donor_applications", "donor_application_id", "Donor applications"),
+    ("donor_accounts", "donor_id", "Donor accounts"),
+    ("ngo_applications", "ngo_application_id", "NGO applications"),
+    ("ngo_accounts", "ngo_id", "NGO accounts"),
+    ("ngo_documents", "ngo_document_id", "NGO documents"),
+    ("ngo_representatives", "representative_id", "NGO representatives"),
+    ("ngo_recovery_requirements", "requirement_id", "NGO requirements"),
+    ("food_submissions", "food_submission_id", "Food submissions"),
+    ("recovery_matches", "match_id", "Recovery matches"),
+    ("verification_records", "verification_id", "Verifications"),
+    ("collection_records", "collection_id", "Collections"),
+    ("distribution_records", "distribution_id", "Distributions"),
+    ("ngo_notifications", "notification_id", "NGO notifications"),
+    ("admin_audit_logs", "audit_log_id", "Audit logs"),
+)
+
+HIDDEN_RECORD_COLUMNS = {"password_hash"}
+
+RECORDS_PER_PAGE = 50
+
+
+@admin_bp.route("/database-records")
+@admin_required
+def database_records():
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("SHOW TABLES")
+
+        existing_tables = {
+            list(row.values())[0]
+            for row in cursor.fetchall()
+        }
+
+        tables = []
+
+        for name, primary_key, label in ADMIN_RECORD_TABLES:
+            if name not in existing_tables:
+                continue
+
+            cursor.execute(f"SELECT COUNT(*) AS total FROM `{name}`")
+
+            tables.append({
+                "name": name,
+                "primary_key": primary_key,
+                "label": label,
+                "count": cursor.fetchone()["total"]
+            })
+
+        requested_table = request.args.get("table", "")
+
+        selected_table = next(
+            (table for table in tables if table["name"] == requested_table),
+            tables[0]
+        )
+
+        total_pages = max(
+            1,
+            (selected_table["count"] + RECORDS_PER_PAGE - 1) // RECORDS_PER_PAGE
+        )
+
+        page = min(
+            max(1, request.args.get("page", 1, type=int)),
+            total_pages
+        )
+
+        cursor.execute(
+            f"""
+            SELECT *
+            FROM `{selected_table["name"]}`
+            ORDER BY `{selected_table["primary_key"]}` DESC
+            LIMIT %s OFFSET %s
+            """,
+            (RECORDS_PER_PAGE, (page - 1) * RECORDS_PER_PAGE)
+        )
+
+        rows = cursor.fetchall()
+
+        columns = [
+            column[0]
+            for column in cursor.description
+            if column[0] not in HIDDEN_RECORD_COLUMNS
+        ]
+
+        return render_template(
+            "admin_database_records.html",
+            tables=tables,
+            selected_table=selected_table,
+            columns=columns,
+            rows=rows,
+            page=page,
+            total_pages=total_pages
+        )
+
+    except Exception:
+        current_app.logger.exception("Admin database records failed")
+        return "Unable to load Database Records. Check the server log.", 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# ============================================================
 # ADMIN LOGOUT
 # ============================================================
 
-@admin_bp.route("/logout")
+@admin_bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
 

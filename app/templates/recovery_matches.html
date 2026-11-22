@@ -1176,7 +1176,8 @@ a {
                 Recovery Matches
             </a>
             <a href="/ngo/profile" class="nav-link">My Profile</a>
-            <a href="/ngo/logout" class="nav-link logout">Logout</a>
+            <form method="POST" action="{{ url_for('ngo.logout') }}" style="display: inline; margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="nav-link logout" style="font-family: inherit; cursor: pointer; background: transparent;">Logout</button></form>
         </nav>
 
     </div>
@@ -1840,17 +1841,12 @@ a {
 
                                     <form
                                         method="POST"
-                                        action="/ngo/recovery-match/{{ match.get('match_id') }}/decision"
+                                        action="{{ url_for('ngo.accept_recovery_match', match_id=match.get('match_id')) }}"
                                         class="recovery-application-form"
                                         data-total-available="{{ remaining_quantity }}"
                                         data-unit="{{ food_unit }}"
                                     >
-
-                                        <input
-                                            type="hidden"
-                                            name="decision"
-                                            value="ACCEPT"
-                                        >
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                                         <label
                                             class="quantity-label"
@@ -1922,16 +1918,11 @@ a {
 
                                     <form
                                         method="POST"
-                                        action="/ngo/recovery-match/{{ match.get('match_id') }}/decision"
+                                        action="{{ url_for('ngo.decline_recovery_match', match_id=match.get('match_id')) }}"
                                         class="decline-form"
                                         style="margin-top: 10px;"
                                     >
-
-                                        <input
-                                            type="hidden"
-                                            name="decision"
-                                            value="DECLINE"
-                                        >
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                                         <button
                                             type="submit"

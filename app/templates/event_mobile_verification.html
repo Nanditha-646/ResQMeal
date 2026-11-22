@@ -564,10 +564,11 @@
                 {% endif %}
             {% endwith %}
 
-            <!-- SEND OTP -->
+            <!-- VERIFY OTP -->
 
             <form method="POST"
-                  action="{{ url_for('donor.send_event_otp', application_code=application_code) }}">
+                  action="{{ url_for('donor.event_mobile_verification') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                 <label for="phone">
                     Registered Mobile Number
@@ -576,24 +577,12 @@
                 <input
                     type="text"
                     id="phone"
-                    name="phone"
                     value="{{ application.phone }}"
                     readonly
                 >
 
-                <button type="submit">
-                    Send OTP
-                </button>
-
-            </form>
-
-            <!-- VERIFY OTP -->
-
-            <form method="POST"
-                  action="{{ url_for('donor.verify_event_otp', application_code=application_code) }}">
-
                 <label for="otp">
-                    Enter OTP
+                    Enter the 6-digit code
                 </label>
 
                 <input
@@ -609,6 +598,19 @@
 
                 <button type="submit">
                     Verify Mobile Number
+                </button>
+
+            </form>
+
+            <form method="POST"
+                  action="{{ url_for('donor.event_mobile_verification') }}"
+                  style="margin-top: 12px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <input type="hidden" name="action" value="resend">
+
+                <button type="submit" style="background: #ffffff; color: #17233C; border: 1px solid #DCE0E6;">
+                    Send a New Code
                 </button>
 
             </form>

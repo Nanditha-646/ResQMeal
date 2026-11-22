@@ -271,12 +271,15 @@
             </p>
 
 
+            {% include "_flash_messages.html" %}
+
             <!-- LOGIN FORM -->
 
             <form
                 method="POST"
                 action="/donor/login"
             >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                 <div class="form-group">
 
@@ -334,6 +337,18 @@
 
                 <a href="/donor/activate">
                     Activate Donor Account
+                </a>
+
+            </div>
+
+            <div class="activation">
+
+                <p>
+                    Asked to correct your application?
+                </p>
+
+                <a href="{{ url_for('donor.update_application_access') }}">
+                    Update Donor Application
                 </a>
 
             </div>
