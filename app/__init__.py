@@ -2,7 +2,7 @@ import os
 import time
 
 import click
-from flask import Flask, render_template, request
+from flask import Flask, render_template, request, send_from_directory
 from dotenv import load_dotenv
 
 from app.db import init_mysql, mysql
@@ -87,6 +87,31 @@ def create_app():
     def expire_recoveries_command():
         """Close recoveries whose availability window has ended."""
         click.echo(f"Checked {run_expiry(app)} overdue batches.")
+
+    # ---- Installable phone app (PWA) ----
+
+    @app.route("/manifest.webmanifest")
+    def manifest():
+        return send_from_directory(
+            app.static_folder,
+            "manifest.webmanifest",
+            mimetype="application/manifest+json",
+        )
+
+    @app.route("/service-worker.js")
+    def service_worker():
+        # Served from the site root so it covers every page.
+        response = send_from_directory(
+            app.static_folder,
+            "service-worker.js",
+            mimetype="application/javascript",
+        )
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.route("/offline")
+    def offline():
+        return render_template("offline.html")
 
     @app.route("/")
     def home():

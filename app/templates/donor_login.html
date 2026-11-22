@@ -237,6 +237,7 @@
             }
         }
     </style>
+    {% include "_pwa_head.html" %}
 </head>
 
 <body>
@@ -337,6 +338,18 @@
 
                 <a href="/donor/activate">
                     Activate Donor Account
+                </a>
+
+            </div>
+
+            <div class="activation">
+
+                <p>
+                    Organising an event or party?
+                </p>
+
+                <a href="{{ url_for('donor.code_login') }}">
+                    Log in with a code
                 </a>
 
             </div>

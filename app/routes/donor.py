@@ -5,9 +5,11 @@ import string
 import secrets
 import logging
 import math
+import re
 
 from flask import (
     Blueprint,
+    abort,
     render_template,
     request,
     redirect,
@@ -265,212 +267,294 @@ def score_requirement(food, requirement, now):
 # DONOR REGISTRATION
 # =========================================================
 
-@donor_bp.route("/register", methods=["GET", "POST"])
+DONOR_TYPES = {
+    "hotel": "HOTEL",
+    "restaurant": "RESTAURANT",
+    "event": "EVENT_PARTY",
+}
+
+HOTEL_CATEGORIES = [
+    ("BUDGET", "Budget"),
+    ("THREE_STAR", "3 star"),
+    ("FOUR_STAR", "4 star"),
+    ("FIVE_STAR", "5 star"),
+]
+
+SERVICE_TYPES = [
+    ("DINE_IN", "Dine-in"),
+    ("TAKEAWAY", "Takeaway"),
+    ("BOTH", "Dine-in and takeaway"),
+]
+
+EVENT_TYPES = [
+    (name, name)
+    for name in ("Wedding", "Birthday", "Corporate", "Religious", "Other")
+]
+
+FSSAI_PATTERN = re.compile(r"^\d{14}$")
+POSTAL_CODE_PATTERN = re.compile(r"^\d{6}$")
+
+
+def parse_count(value, label, minimum):
+    if not value:
+        return None
+
+    if not value.isdigit() or int(value) < minimum:
+        raise ValueError(f"Enter a valid {label}.")
+
+    return int(value)
+
+
+def read_donor_details(business_type, include_phone=True):
+    """
+    Read and check the registration fields for one donor type.
+    Returns the values to save, or raises ValueError with a message.
+    """
+    field = lambda name: request.form.get(name, "").strip()
+
+    values = {
+        "owner": field("owner"),
+        "email": field("email"),
+        "address": field("address"),
+        "city": field("city"),
+        "state": field("state"),
+        "postal_code": field("postal_code"),
+        "business_name": field("business_name"),
+        "year_established": None,
+        "hotel_category": None,
+        "room_count": None,
+        "banquet_capacity": None,
+        "cuisine_type": None,
+        "seating_capacity": None,
+        "service_type": None,
+        "fssai_license_number": None,
+        "event_name": None,
+        "event_type": None,
+        "event_date": None,
+        "event_start_time": None,
+        "event_end_time": None,
+        "expected_guests": None,
+    }
+
+    is_event = business_type == "EVENT_PARTY"
+    owner_label = "organiser name" if is_event else "owner or manager name"
+
+    if not values["owner"]:
+        raise ValueError(f"Enter the {owner_label}.")
+
+    if include_phone:
+        values["phone"] = normalize_phone(field("phone"))
+
+    if not is_valid_email(values["email"]):
+        raise ValueError("Enter a valid email address.")
+
+    if not values["address"] or not values["state"] or not values["city"]:
+        raise ValueError("Enter the address, state and city.")
+
+    if values["postal_code"] and not POSTAL_CODE_PATTERN.match(values["postal_code"]):
+        raise ValueError("Enter a valid 6-digit postal code.")
+
+    if is_event:
+        values["event_name"] = field("event_name")
+        values["event_type"] = field("event_type")
+
+        if not values["event_name"]:
+            raise ValueError("Enter the event name.")
+
+        if values["event_type"] not in dict(EVENT_TYPES):
+            raise ValueError("Select the event type.")
+
+        try:
+            values["event_date"] = datetime.strptime(field("event_date"), "%Y-%m-%d").date()
+            values["event_start_time"] = datetime.strptime(field("event_start_time"), "%H:%M").time()
+            values["event_end_time"] = datetime.strptime(field("event_end_time"), "%H:%M").time()
+        except ValueError:
+            raise ValueError("Enter the event date, start time and end time.")
+
+        if values["event_date"] < datetime.now().date():
+            raise ValueError("The event date can't be in the past.")
+
+        if values["event_start_time"] == values["event_end_time"]:
+            raise ValueError("The end time must be different from the start time.")
+
+        values["expected_guests"] = parse_count(field("expected_guests"), "number of guests", 1)
+
+        if values["expected_guests"] is None:
+            raise ValueError("Enter the expected number of guests.")
+
+        # Event donors have no business, so the event name is shown as their name.
+        values["business_name"] = values["event_name"]
+        return values
+
+    business = "hotel" if business_type == "HOTEL" else "restaurant"
+
+    if not values["business_name"]:
+        raise ValueError(f"Enter the {business} name.")
+
+    year = field("year_established")
+
+    if year:
+        if not year.isdigit() or not 1800 <= int(year) <= datetime.now().year:
+            raise ValueError("Enter a valid year established.")
+        values["year_established"] = int(year)
+
+    values["fssai_license_number"] = field("fssai_license_number")
+
+    if not FSSAI_PATTERN.match(values["fssai_license_number"]):
+        raise ValueError("Enter the 14-digit FSSAI licence number.")
+
+    if business_type == "HOTEL":
+        values["hotel_category"] = field("hotel_category")
+
+        if values["hotel_category"] not in dict(HOTEL_CATEGORIES):
+            raise ValueError("Select the hotel category.")
+
+        values["room_count"] = parse_count(field("room_count"), "number of rooms", 1)
+
+        if values["room_count"] is None:
+            raise ValueError("Enter the number of rooms.")
+
+        values["banquet_capacity"] = parse_count(field("banquet_capacity"), "banquet capacity", 0)
+
+    else:
+        values["cuisine_type"] = field("cuisine_type")
+        values["service_type"] = field("service_type")
+
+        if not values["cuisine_type"]:
+            raise ValueError("Enter the cuisine type.")
+
+        values["seating_capacity"] = parse_count(field("seating_capacity"), "seating capacity", 1)
+
+        if values["seating_capacity"] is None:
+            raise ValueError("Enter the seating capacity.")
+
+        if values["service_type"] not in dict(SERVICE_TYPES):
+            raise ValueError("Select the service type.")
+
+    return values
+
+
+def generate_application_code(cursor):
+    for _ in range(20):
+        candidate = "APP-" + "".join(
+            random.choices(
+                string.ascii_uppercase + string.digits,
+                k=8,
+            )
+        )
+
+        cursor.execute(
+            """
+            SELECT donor_application_id
+            FROM donor_applications
+            WHERE application_code = %s
+            LIMIT 1
+            """,
+            (candidate,),
+        )
+
+        if not cursor.fetchone():
+            return candidate
+
+    raise Exception("Unable to generate a unique application code.")
+
+
+def phone_already_registered(cursor, phone, email):
+    cursor.execute(
+        """
+        SELECT donor_application_id
+        FROM donor_applications
+        WHERE REPLACE(phone, ' ', '') = %s OR email = %s
+        LIMIT 1
+        """,
+        (phone, email),
+    )
+
+    return cursor.fetchone() is not None
+
+
+@donor_bp.route("/register")
 def register():
+    return render_template("donor_register_choose.html")
+
+
+@donor_bp.route("/register/<donor_type>", methods=["GET", "POST"])
+def register_type(donor_type):
+
+    business_type = DONOR_TYPES.get(donor_type)
+
+    if not business_type:
+        abort(404)
+
+    is_event = business_type == "EVENT_PARTY"
+    code_phone = session.get("event_code_phone") if is_event else None
+
+    def show_form(code_sent=False):
+        return render_template(
+            "donor_registration.html",
+            donor_type=donor_type,
+            hotel_categories=HOTEL_CATEGORIES,
+            service_types=SERVICE_TYPES,
+            event_types=EVENT_TYPES,
+            code_sent=code_sent,
+            today=datetime.now().date().isoformat(),
+            current_year=datetime.now().year,
+        )
 
     if request.method == "GET":
-        return render_template("donor_registration.html")
+        return show_form()
 
-    business_name = request.form.get("business_name", "").strip()
-    business_type = request.form.get("business_type", "").strip()
-    owner = request.form.get("owner", "").strip()
-    phone = request.form.get("phone", "").strip()
-    email = request.form.get("email", "").strip()
-    address = request.form.get("address", "").strip()
-    city = request.form.get("city", "").strip()
-    state = request.form.get("state", "").strip()
-    postal_code = request.form.get("postal_code", "").strip()
-
-    year_established = request.form.get(
-        "year_established", ""
-    ).strip()
-
-    food_service_since_year = request.form.get(
-        "food_service_since_year", ""
-    ).strip()
-
-    event_name = request.form.get("event_name", "").strip()
-    event_type = request.form.get("event_type", "").strip()
-    event_date = request.form.get("event_date", "").strip()
-
-    if not business_name or not business_type or not owner:
-        flash("Please fill in all required business details.", "error")
-        return redirect(url_for("donor.register"))
-
-    if not phone or not email:
-        flash("Phone number and email are required.", "error")
-        return redirect(url_for("donor.register"))
-
-    try:
-        phone = normalize_phone(phone)
-    except ValueError as error:
-        flash(str(error), "error")
-        return redirect(url_for("donor.register"))
-
-    if not is_valid_email(email):
-        flash("Enter a valid email address.", "error")
-        return redirect(url_for("donor.register"))
-
-    if not address or not city:
-        flash("Address and city are required.", "error")
-        return redirect(url_for("donor.register"))
-
-    if business_type not in ("HOTEL", "RESTAURANT", "EVENT_PARTY"):
-        flash("Please select a valid donor business type.", "error")
-        return redirect(url_for("donor.register"))
-
+    action = request.form.get("action", "submit")
     cursor = None
 
     try:
         cursor = mysql.connection.cursor()
 
-        # Check whether the phone number or email is already registered.
-        cursor.execute(
-            """
-            SELECT donor_application_id
-            FROM donor_applications
-            WHERE REPLACE(phone, ' ', '') = %s OR email = %s
-            LIMIT 1
-            """,
-            (phone, email),
-        )
+        # Event organisers prove their mobile number before submitting.
+        if is_event and action == "send_code":
+            phone = normalize_phone(request.form.get("phone", ""))
 
-        if cursor.fetchone():
-            flash(
-                "An application with this phone number or email already exists.",
-                "error",
-            )
-            return redirect(url_for("donor.register"))
-
-        # Generate a unique application code.
-        application_code = None
-
-        for _ in range(20):
-            candidate = "APP-" + "".join(
-                random.choices(
-                    string.ascii_uppercase + string.digits,
-                    k=8,
+            if phone_already_registered(cursor, phone, ""):
+                raise ValueError(
+                    "An application with this mobile number already exists."
                 )
-            )
 
-            cursor.execute(
-                """
-                SELECT donor_application_id
-                FROM donor_applications
-                WHERE application_code = %s
-                LIMIT 1
-                """,
-                (candidate,),
-            )
-
-            if not cursor.fetchone():
-                application_code = candidate
-                break
-
-        if not application_code:
-            raise Exception(
-                "Unable to generate a unique application code."
-            )
-
-        # -----------------------------------------------------
-        # EVENT / PARTY REGISTRATION
-        # -----------------------------------------------------
-
-        if business_type == "EVENT_PARTY":
-
-            # IMPORTANT:
-            # 10 placeholders for the first 10 columns.
-            # Two year columns are NULL.
-            # Three placeholders for event name, type and date.
-            # Application status is a fixed SQL value.
-            #
-            # Total parameter values: 13.
-
-            cursor.execute(
-                """
-                INSERT INTO donor_applications (
-                    application_code,
-                    business_name,
-                    business_type,
-                    owner,
-                    phone,
-                    email,
-                    address,
-                    city,
-                    state,
-                    postal_code,
-                    year_established,
-                    food_service_since_year,
-                    event_name,
-                    event_type,
-                    event_date,
-                    application_status
-                )
-                VALUES (
-                    %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s,
-                    NULL, NULL,
-                    %s, %s, %s,
-                    'PENDING_MOBILE_VERIFICATION'
-                )
-                """,
-                (
-                    application_code,
-                    business_name,
-                    business_type,
-                    owner,
-                    phone,
-                    email,
-                    address,
-                    city,
-                    state or None,
-                    postal_code or None,
-                    event_name or None,
-                    event_type or None,
-                    event_date or None,
-                ),
-            )
-
-            application_id = cursor.lastrowid
-
-            issue_code(cursor, "EVENT_REGISTRATION", application_id, phone)
+            try:
+                issue_code(cursor, "EVENT_REGISTRATION_PHONE", int(phone), phone)
+            except OtpError as error:
+                flash(str(error), "error")
+                return show_form(code_sent=code_phone == phone)
 
             mysql.connection.commit()
+            session["event_code_phone"] = phone
 
-            session["event_application_id"] = application_id
+            flash("We sent a 6-digit code to your mobile number.", "success")
+            return show_form(code_sent=True)
 
-            flash(
-                "Registration submitted. Enter the 6-digit code sent "
-                "to your mobile number.",
-                "success",
+        values = read_donor_details(business_type)
+        phone = values["phone"]
+        code_sent = is_event and code_phone == phone
+
+        if phone_already_registered(cursor, phone, values["email"]):
+            raise ValueError(
+                "An application with this mobile number or email already exists."
             )
 
-            return redirect(
-                url_for("donor.event_mobile_verification")
-            )
+        if is_event:
+            if not code_sent:
+                raise ValueError("Send a code to your mobile number and enter it before submitting.")
 
-        # -----------------------------------------------------
-        # HOTEL / RESTAURANT REGISTRATION
-        # -----------------------------------------------------
-
-        established_year = (
-            int(year_established)
-            if year_established.isdigit()
-            else None
-        )
-
-        service_since_year = (
-            int(food_service_since_year)
-            if food_service_since_year.isdigit()
-            else None
-        )
-
-        # IMPORTANT:
-        # 12 placeholders for the first 12 columns.
-        # Three event-specific columns are NULL.
-        # Application status is a fixed SQL value.
-        #
-        # Total parameter values: 12.
+            try:
+                verify_code(
+                    cursor,
+                    "EVENT_REGISTRATION_PHONE",
+                    int(phone),
+                    request.form.get("otp", ""),
+                )
+            except OtpError as error:
+                mysql.connection.commit()
+                flash(str(error), "error")
+                return show_form(code_sent=True)
 
         cursor.execute(
             """
@@ -486,58 +570,94 @@ def register():
                 state,
                 postal_code,
                 year_established,
-                food_service_since_year,
+                hotel_category,
+                room_count,
+                banquet_capacity,
+                cuisine_type,
+                seating_capacity,
+                service_type,
+                fssai_license_number,
                 event_name,
                 event_type,
                 event_date,
+                event_start_time,
+                event_end_time,
+                expected_guests,
                 application_status
             )
             VALUES (
-                %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s,
-                %s, %s,
-                NULL, NULL, NULL,
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s,
                 'PENDING'
             )
             """,
             (
-                application_code,
-                business_name,
+                generate_application_code(cursor),
+                values["business_name"],
                 business_type,
-                owner,
+                values["owner"],
                 phone,
-                email,
-                address,
-                city,
-                state or None,
-                postal_code or None,
-                established_year,
-                service_since_year,
+                values["email"],
+                values["address"],
+                values["city"],
+                values["state"],
+                values["postal_code"] or None,
+                values["year_established"],
+                values["hotel_category"],
+                values["room_count"],
+                values["banquet_capacity"],
+                values["cuisine_type"],
+                values["seating_capacity"],
+                values["service_type"],
+                values["fssai_license_number"],
+                values["event_name"],
+                values["event_type"],
+                values["event_date"],
+                values["event_start_time"],
+                values["event_end_time"],
+                values["expected_guests"],
             ),
         )
 
         mysql.connection.commit()
+        session.pop("event_code_phone", None)
 
-        flash(
-            "Registration submitted successfully. "
-            "Your application is now pending Admin verification.",
-            "success",
-        )
+        if is_event:
+            flash(
+                "Your event is registered and your mobile number is verified. "
+                "After the ResQMeal team approves it, log in with your mobile number and a code.",
+                "success",
+            )
+        else:
+            flash(
+                "Registration submitted successfully. "
+                "Your application is now pending Admin verification.",
+                "success",
+            )
 
         return redirect(url_for("donor.register"))
 
-    except Exception as error:
+    except ValueError as error:
+        if mysql.connection:
+            mysql.connection.rollback()
+
+        flash(str(error), "error")
+
+        try:
+            posted_phone = normalize_phone(request.form.get("phone", ""))
+        except ValueError:
+            posted_phone = None
+
+        return show_form(code_sent=bool(is_event and code_phone and code_phone == posted_phone))
+
+    except Exception:
         if mysql.connection:
             mysql.connection.rollback()
 
         logger.exception("Donor registration failed")
-
-        flash(
-            "Unable to submit the registration. Please try again.",
-            "error",
-        )
-
-        return redirect(url_for("donor.register"))
+        flash("Unable to submit the registration. Please try again.", "error")
+        return show_form()
 
     finally:
         if cursor:
@@ -691,6 +811,7 @@ def activate():
                 da.donor_code,
                 dapp.donor_application_id,
                 dapp.application_status,
+                dapp.business_type,
                 dapp.phone,
                 dapp.business_name
             FROM donor_accounts da
@@ -710,6 +831,13 @@ def activate():
                 "error",
             )
             return redirect(url_for("donor.activate"))
+
+        if donor["business_type"] == "EVENT_PARTY":
+            flash(
+                "Event organisers don't create a password. Log in with a code instead.",
+                "success",
+            )
+            return redirect(url_for("donor.code_login"))
 
         if donor["application_status"] != "APPROVED":
             flash(
@@ -862,6 +990,7 @@ def login():
                             da.password_hash,
                             da.account_status,
                             dapp.business_name,
+                            dapp.business_type,
                             dapp.phone,
                             dapp.application_status
                         FROM donor_accounts da
@@ -875,7 +1004,13 @@ def login():
 
                     donor = cursor.fetchone()
 
-                    if donor and donor["account_status"] == "PENDING":
+                    if donor and donor["business_type"] == "EVENT_PARTY":
+                        message = (
+                            "Event organisers log in with a code. "
+                            "Use \"Log in with a code\" below."
+                        )
+
+                    elif donor and donor["account_status"] == "PENDING":
                         message = (
                             "Your donor account is pending activation. "
                             "Please activate your account first."
@@ -2013,24 +2148,18 @@ def update_application():
             return render_template(
                 "donor_update_application.html",
                 application=application,
+                hotel_categories=HOTEL_CATEGORIES,
+                service_types=SERVICE_TYPES,
+                event_types=EVENT_TYPES,
             )
 
-        values = {
-            field: request.form.get(field, "").strip()
-            for field in (
-                "business_name", "owner", "email", "address", "city",
-                "state", "postal_code", "year_established",
-                "food_service_since_year", "event_name", "event_type",
-                "event_date",
+        try:
+            values = read_donor_details(
+                application["business_type"],
+                include_phone=False,
             )
-        }
-
-        if not all(values[field] for field in ("business_name", "owner", "email", "address", "city")):
-            flash("Business name, owner, email, address and city are required.", "error")
-            return redirect(url_for("donor.update_application"))
-
-        if not is_valid_email(values["email"]):
-            flash("Enter a valid email address.", "error")
+        except ValueError as error:
+            flash(str(error), "error")
             return redirect(url_for("donor.update_application"))
 
         cursor.execute(
@@ -2048,8 +2177,6 @@ def update_application():
             flash("Another application already uses this email.", "error")
             return redirect(url_for("donor.update_application"))
 
-        is_event = application["business_type"] == "EVENT_PARTY"
-
         cursor.execute(
             """
             UPDATE donor_applications
@@ -2061,10 +2188,19 @@ def update_application():
                 state = %s,
                 postal_code = %s,
                 year_established = %s,
-                food_service_since_year = %s,
+                hotel_category = %s,
+                room_count = %s,
+                banquet_capacity = %s,
+                cuisine_type = %s,
+                seating_capacity = %s,
+                service_type = %s,
+                fssai_license_number = %s,
                 event_name = %s,
                 event_type = %s,
                 event_date = %s,
+                event_start_time = %s,
+                event_end_time = %s,
+                expected_guests = %s,
                 application_status = 'PENDING'
             WHERE donor_application_id = %s
               AND application_status = 'CORRECTION_REQUIRED'
@@ -2075,15 +2211,22 @@ def update_application():
                 values["email"],
                 values["address"],
                 values["city"],
-                values["state"] or None,
+                values["state"],
                 values["postal_code"] or None,
-                None if is_event or not values["year_established"].isdigit()
-                else int(values["year_established"]),
-                None if is_event or not values["food_service_since_year"].isdigit()
-                else int(values["food_service_since_year"]),
-                (values["event_name"] or None) if is_event else None,
-                (values["event_type"] or None) if is_event else None,
-                (values["event_date"] or None) if is_event else None,
+                values["year_established"],
+                values["hotel_category"],
+                values["room_count"],
+                values["banquet_capacity"],
+                values["cuisine_type"],
+                values["seating_capacity"],
+                values["service_type"],
+                values["fssai_license_number"],
+                values["event_name"],
+                values["event_type"],
+                values["event_date"],
+                values["event_start_time"],
+                values["event_end_time"],
+                values["expected_guests"],
                 application_id,
             ),
         )
@@ -2104,6 +2247,146 @@ def update_application():
         logger.exception("Donor application update failed")
         flash("Unable to save your changes. Please try again.", "error")
         return redirect(url_for("donor.update_application"))
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+# =========================================================
+# EVENT ORGANISER CODE LOGIN
+# =========================================================
+
+@donor_bp.route("/login/code", methods=["GET", "POST"])
+def code_login():
+    """Event organisers log in with their mobile number and a one-time code."""
+    pending_id = session.get("donor_code_login_id")
+
+    if request.method == "GET":
+        return render_template(
+            "code_flow.html",
+            page_title="Event Organiser Login",
+            heading="Log in with a code",
+            intro=(
+                "For event and party organisers. We'll send a 6-digit code "
+                "to the mobile number you registered with."
+            ),
+            phone_url=url_for("donor.code_login"),
+            code_url=url_for("donor.code_login"),
+            code_sent=bool(pending_id),
+            back_url=url_for("donor.login"),
+            back_label="← Back to Donor Login",
+        )
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        if request.form.get("action") == "send_code":
+            phone = normalize_phone(request.form.get("phone", ""))
+
+            cursor.execute(
+                """
+                SELECT
+                    da.donor_id,
+                    da.account_status,
+                    dapp.application_status,
+                    dapp.business_type
+                FROM donor_accounts da
+                INNER JOIN donor_applications dapp
+                    ON da.donor_application_id = dapp.donor_application_id
+                WHERE REPLACE(dapp.phone, ' ', '') = %s
+                LIMIT 1
+                """,
+                (phone,),
+            )
+
+            donor = cursor.fetchone()
+
+            if (
+                not donor
+                or donor["business_type"] != "EVENT_PARTY"
+                or donor["application_status"] != "APPROVED"
+                or donor["account_status"] not in ("ACTIVE", "PENDING")
+            ):
+                flash(
+                    "No approved event registration was found for this number.",
+                    "error",
+                )
+                return redirect(url_for("donor.code_login"))
+
+            issue_code(cursor, "DONOR_LOGIN", donor["donor_id"], phone)
+            mysql.connection.commit()
+
+            session["donor_code_login_id"] = donor["donor_id"]
+            flash("We sent a 6-digit code to your mobile number.", "success")
+            return redirect(url_for("donor.code_login"))
+
+        if not pending_id:
+            flash("Request a verification code first.", "error")
+            return redirect(url_for("donor.code_login"))
+
+        verify_code(cursor, "DONOR_LOGIN", pending_id, request.form.get("code", ""))
+
+        cursor.execute(
+            """
+            SELECT
+                da.donor_id,
+                da.donor_code,
+                da.username,
+                dapp.business_name
+            FROM donor_accounts da
+            INNER JOIN donor_applications dapp
+                ON da.donor_application_id = dapp.donor_application_id
+            WHERE da.donor_id = %s
+            LIMIT 1
+            """,
+            (pending_id,),
+        )
+
+        donor = cursor.fetchone()
+
+        # The first code login activates an event organiser's account.
+        cursor.execute(
+            """
+            UPDATE donor_accounts
+            SET account_status = 'ACTIVE',
+                activated_at = COALESCE(activated_at, NOW()),
+                last_login_at = NOW()
+            WHERE donor_id = %s
+              AND account_status IN ('ACTIVE', 'PENDING')
+            """,
+            (pending_id,),
+        )
+
+        mysql.connection.commit()
+
+        session.clear()
+        session["donor_authenticated"] = True
+        session["donor_id"] = donor["donor_id"]
+        session["donor_code"] = donor["donor_code"]
+        session["donor_username"] = donor["username"]
+        session["donor_business_name"] = donor["business_name"]
+
+        return redirect(url_for("donor.dashboard"))
+
+    except OtpError as error:
+        mysql.connection.commit()
+        flash(str(error), "error")
+        return redirect(url_for("donor.code_login"))
+
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("donor.code_login"))
+
+    except Exception:
+        if mysql.connection:
+            mysql.connection.rollback()
+
+        logger.exception("Event organiser code login failed")
+        flash("Login could not be completed. Please try again.", "error")
+        return redirect(url_for("donor.code_login"))
 
     finally:
         if cursor:

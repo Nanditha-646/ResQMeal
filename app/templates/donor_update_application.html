@@ -6,7 +6,9 @@
 
 {% block content %}
 
-    <h1>Update your application</h1>
+    {% set is_event = application.business_type == "EVENT_PARTY" %}
+
+    <h1>Update your {{ "event" if is_event else application.business_type|lower }} application</h1>
 
     <p class="intro">
         {{ application.business_name }} · {{ application.application_code }}.
@@ -26,37 +28,55 @@
     <form method="POST" action="{{ url_for('donor.update_application') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <div class="field-row">
+        {% if is_event %}
+            <div class="field-row">
+                <div class="field">
+                    <label for="event_name">Event name</label>
+                    <input type="text" id="event_name" name="event_name" value="{{ application.event_name or '' }}" required>
+                </div>
+
+                <div class="field">
+                    <label for="event_type">Event type</label>
+                    <select id="event_type" name="event_type" required style="width: 100%; padding: 11px 12px; border: 1px solid #DCE0E6; border-radius: 8px; font: inherit;">
+                        {% for value, text in event_types %}
+                            <option value="{{ value }}" {% if application.event_type == value %}selected{% endif %}>{{ text }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        {% else %}
             <div class="field">
-                <label for="business_name">Business name</label>
+                <label for="business_name">{{ application.business_type|lower|capitalize }} name</label>
                 <input type="text" id="business_name" name="business_name" value="{{ application.business_name or '' }}" required>
             </div>
+        {% endif %}
+
+        <div class="field-row">
+            <div class="field">
+                <label for="owner">{{ "Organiser name" if is_event else "Owner / manager name" }}</label>
+                <input type="text" id="owner" name="owner" value="{{ application.owner or '' }}" required>
+            </div>
 
             <div class="field">
-                <label for="owner">Owner or authorized person</label>
-                <input type="text" id="owner" name="owner" value="{{ application.owner or '' }}" required>
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" value="{{ application.email or '' }}" required>
             </div>
         </div>
 
         <div class="field">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" value="{{ application.email or '' }}" required>
-        </div>
-
-        <div class="field">
-            <label for="address">Address</label>
+            <label for="address">{{ "Venue address" if is_event else "Address" }}</label>
             <textarea id="address" name="address" required>{{ application.address or '' }}</textarea>
         </div>
 
         <div class="field-row">
             <div class="field">
-                <label for="city">City</label>
-                <input type="text" id="city" name="city" value="{{ application.city or '' }}" required>
+                <label for="state">State</label>
+                <input type="text" id="state" name="state" value="{{ application.state or '' }}" required>
             </div>
 
             <div class="field">
-                <label for="state">State</label>
-                <input type="text" id="state" name="state" value="{{ application.state or '' }}">
+                <label for="city">City</label>
+                <input type="text" id="city" name="city" value="{{ application.city or '' }}" required>
             </div>
 
             <div class="field">
@@ -65,33 +85,86 @@
             </div>
         </div>
 
-        {% if application.business_type == "EVENT_PARTY" %}
+        {% if is_event %}
             <div class="field-row">
                 <div class="field">
-                    <label for="event_name">Event name</label>
-                    <input type="text" id="event_name" name="event_name" value="{{ application.event_name or '' }}">
-                </div>
-
-                <div class="field">
-                    <label for="event_type">Event type</label>
-                    <input type="text" id="event_type" name="event_type" value="{{ application.event_type or '' }}">
-                </div>
-
-                <div class="field">
                     <label for="event_date">Event date</label>
-                    <input type="date" id="event_date" name="event_date" value="{{ application.event_date or '' }}">
+                    <input type="date" id="event_date" name="event_date" value="{{ application.event_date or '' }}" required>
+                </div>
+
+                <div class="field">
+                    <label for="expected_guests">Expected guests</label>
+                    <input type="number" id="expected_guests" name="expected_guests" min="1" value="{{ application.expected_guests or '' }}" required>
+                </div>
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label for="event_start_time">Start time</label>
+                    <input type="time" id="event_start_time" name="event_start_time" value="{{ (application.event_start_time|string)[:5] if application.event_start_time else '' }}" required>
+                </div>
+
+                <div class="field">
+                    <label for="event_end_time">End time</label>
+                    <input type="time" id="event_end_time" name="event_end_time" value="{{ (application.event_end_time|string)[:5] if application.event_end_time else '' }}" required>
                 </div>
             </div>
         {% else %}
+            {% if application.business_type == "HOTEL" %}
+                <div class="field-row">
+                    <div class="field">
+                        <label for="hotel_category">Hotel category</label>
+                        <select id="hotel_category" name="hotel_category" required style="width: 100%; padding: 11px 12px; border: 1px solid #DCE0E6; border-radius: 8px; font: inherit;">
+                            <option value="">Select category</option>
+                            {% for value, text in hotel_categories %}
+                                <option value="{{ value }}" {% if application.hotel_category == value %}selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="room_count">Number of rooms</label>
+                        <input type="number" id="room_count" name="room_count" min="1" value="{{ application.room_count or '' }}" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="banquet_capacity">Banquet capacity</label>
+                        <input type="number" id="banquet_capacity" name="banquet_capacity" min="0" value="{{ application.banquet_capacity if application.banquet_capacity is not none else '' }}">
+                    </div>
+                </div>
+            {% else %}
+                <div class="field-row">
+                    <div class="field">
+                        <label for="cuisine_type">Cuisine type</label>
+                        <input type="text" id="cuisine_type" name="cuisine_type" value="{{ application.cuisine_type or '' }}" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="seating_capacity">Seating capacity</label>
+                        <input type="number" id="seating_capacity" name="seating_capacity" min="1" value="{{ application.seating_capacity or '' }}" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="service_type">Service type</label>
+                        <select id="service_type" name="service_type" required style="width: 100%; padding: 11px 12px; border: 1px solid #DCE0E6; border-radius: 8px; font: inherit;">
+                            <option value="">Select service type</option>
+                            {% for value, text in service_types %}
+                                <option value="{{ value }}" {% if application.service_type == value %}selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            {% endif %}
+
             <div class="field-row">
                 <div class="field">
-                    <label for="year_established">Year established</label>
-                    <input type="number" id="year_established" name="year_established" min="1900" max="2100" value="{{ application.year_established or '' }}">
+                    <label for="fssai_license_number">FSSAI licence number</label>
+                    <input type="text" id="fssai_license_number" name="fssai_license_number" inputmode="numeric" pattern="[0-9]{14}" maxlength="14" value="{{ application.fssai_license_number or '' }}" required>
                 </div>
 
                 <div class="field">
-                    <label for="food_service_since_year">Serving food since</label>
-                    <input type="number" id="food_service_since_year" name="food_service_since_year" min="1900" max="2100" value="{{ application.food_service_since_year or '' }}">
+                    <label for="year_established">Year established</label>
+                    <input type="number" id="year_established" name="year_established" min="1800" max="2100" value="{{ application.year_established or '' }}">
                 </div>
             </div>
         {% endif %}

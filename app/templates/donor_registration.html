@@ -1,10 +1,74 @@
+{% set copies = {
+    "hotel": {
+        "page_title": "Hotel Registration",
+        "badge": "HOTEL REGISTRATION",
+        "title": "Register your",
+        "accent": "hotel.",
+        "description": "Register your hotel to donate surplus food from your kitchens, buffets and banquets to verified NGOs through ResQMeal.",
+        "info": ["Hotel Information", "Hotel Address", "Hotel Details"],
+        "note": "Your hotel account becomes active after the ResQMeal team verifies your details.",
+        "section1_title": "Hotel Information",
+        "section1_subtitle": "Tell us about your hotel and who manages it.",
+        "name_label": "Hotel Name",
+        "name_placeholder": "Enter hotel name",
+        "owner_label": "Owner / Manager Name",
+        "section2_title": "Hotel Address",
+        "address_label": "Hotel Address",
+        "address_placeholder": "Enter the hotel's full address",
+        "section3_title": "Hotel Details",
+        "section3_subtitle": "These details help us plan pickups and check food safety.",
+        "submit_note": "By submitting, you confirm these details are accurate. The ResQMeal team will verify your hotel before you can activate your account.",
+        "submit_label": "Submit Hotel Registration →"
+    },
+    "restaurant": {
+        "page_title": "Restaurant Registration",
+        "badge": "RESTAURANT REGISTRATION",
+        "title": "Register your",
+        "accent": "restaurant.",
+        "description": "Register your restaurant to donate surplus food from your daily service to verified NGOs through ResQMeal.",
+        "info": ["Restaurant Information", "Restaurant Address", "Restaurant Details"],
+        "note": "Your restaurant account becomes active after the ResQMeal team verifies your details.",
+        "section1_title": "Restaurant Information",
+        "section1_subtitle": "Tell us about your restaurant and who manages it.",
+        "name_label": "Restaurant Name",
+        "name_placeholder": "Enter restaurant name",
+        "owner_label": "Owner / Manager Name",
+        "section2_title": "Restaurant Address",
+        "address_label": "Restaurant Address",
+        "address_placeholder": "Enter the restaurant's full address",
+        "section3_title": "Restaurant Details",
+        "section3_subtitle": "These details help us plan pickups and check food safety.",
+        "submit_note": "By submitting, you confirm these details are accurate. The ResQMeal team will verify your restaurant before you can activate your account.",
+        "submit_label": "Submit Restaurant Registration →"
+    },
+    "event": {
+        "page_title": "Event / Party Registration",
+        "badge": "EVENT / PARTY REGISTRATION",
+        "title": "Register your",
+        "accent": "event or party.",
+        "description": "Hosting a wedding, birthday or other event? Register it so surplus food reaches verified NGOs instead of going to waste.",
+        "info": ["Event Information", "Venue Address", "Mobile Verification"],
+        "note": "After the ResQMeal team approves your event, you log in with your mobile number and a one-time code. No password needed.",
+        "section1_title": "Event Information",
+        "section1_subtitle": "Tell us about the event and who is organising it.",
+        "owner_label": "Organiser Name",
+        "section2_title": "Venue Address",
+        "address_label": "Venue Address",
+        "address_placeholder": "Enter the venue's full address",
+        "section3_title": "Event Timing & Guests",
+        "section3_subtitle": "These details help us plan when to collect the surplus food.",
+        "submit_note": "Verify your mobile number above, then submit. The ResQMeal team will review your event.",
+        "submit_label": "Submit Event Registration →"
+    }
+} %}
+{% set copy = copies[donor_type] %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Donor Registration | ResQMeal</title>
+    <title>{{ copy.page_title }} | ResQMeal</title>
 
     <style>
         :root {
@@ -886,7 +950,47 @@
                 font-size: 16px;
             }
         }
+
+        /* =========================================
+           MOBILE VERIFICATION
+        ========================================== */
+
+        .otp-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .otp-row input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .send-code-button {
+            flex: none;
+            padding: 0 18px;
+            border: 1px solid var(--navy);
+            border-radius: 10px;
+            background: var(--white);
+            color: var(--navy);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
+        .send-code-button:hover {
+            background: var(--navy);
+            color: var(--white);
+        }
+
+        .code-note {
+            margin-top: 6px;
+            color: #60738C;
+            font-size: 11px;
+        }
+
     </style>
+    {% include "_pwa_head.html" %}
 </head>
 
 
@@ -928,7 +1032,7 @@
 
 
             <div class="hero-badge">
-                DONOR REGISTRATION
+                {{ copy.badge }}
             </div>
 
 
@@ -936,29 +1040,27 @@
 
 
         <h1>
-            Join the <span>Recovery Network.</span>
+            {{ copy.title }} <span>{{ copy.accent }}</span>
         </h1>
 
 
         <p class="hero-description">
-            Register your hotel, restaurant, or event to become a verified
-            food donor and help redirect surplus food through the ResQMeal
-            recovery network.
+            {{ copy.description }}
         </p>
 
 
         <div class="hero-info-grid">
 
             <div class="hero-info-box">
-                Donor Information
+                {{ copy.info[0] }}
             </div>
 
             <div class="hero-info-box">
-                Registered Address
+                {{ copy.info[1] }}
             </div>
 
             <div class="hero-info-box">
-                Representative Details
+                {{ copy.info[2] }}
             </div>
 
         </div>
@@ -970,7 +1072,7 @@
                 ✓
             </span>
 
-            Your donor account will become active after administrative verification.
+            {{ copy.note }}
 
         </div>
 
@@ -985,9 +1087,13 @@
     <form
         class="form-container"
         method="POST"
-        action="{{ url_for('donor.register') }}"
+        action="{{ url_for('donor.register_type', donor_type=donor_type) }}"
     >
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        {# Pressing Enter submits the registration, not "Send code". #}
+        <button type="submit" name="action" value="submit" tabindex="-1" aria-hidden="true"
+                style="position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;"></button>
 
 
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -1020,22 +1126,20 @@
 
         <section class="form-section">
 
-
             <div class="section-header">
 
                 <div class="section-number">
                     01
                 </div>
 
-
                 <div>
 
                     <div class="section-title">
-                        Donor Information
+                        {{ copy.section1_title }}
                     </div>
 
                     <div class="section-subtitle">
-                        Tell us about the organization or event providing surplus food.
+                        {{ copy.section1_subtitle }}
                     </div>
 
                 </div>
@@ -1047,85 +1151,48 @@
 
                 <div class="form-grid">
 
+                    {% if donor_type == "event" %}
 
-                    <div class="form-group full-width">
+                    <div class="form-group">
 
-                        <label>
-                            Donor Type
+                        <label for="event_name">
+                            Event Name
                             <span class="required">*</span>
                         </label>
 
-
-                        <div class="business-type-grid">
-
-
-                            <div class="business-option">
-
-                                <input
-                                    type="radio"
-                                    id="hotel"
-                                    name="business_type"
-                                    value="HOTEL"
-                                    {% if request.form.get('business_type') == 'HOTEL' %}
-                                        checked
-                                    {% endif %}
-                                    required
-                                >
-
-                                <label for="hotel">
-                                    Hotel
-                                </label>
-
-                            </div>
-
-
-                            <div class="business-option">
-
-                                <input
-                                    type="radio"
-                                    id="restaurant"
-                                    name="business_type"
-                                    value="RESTAURANT"
-                                    {% if request.form.get('business_type') == 'RESTAURANT' %}
-                                        checked
-                                    {% endif %}
-                                >
-
-                                <label for="restaurant">
-                                    Restaurant
-                                </label>
-
-                            </div>
-
-
-                            <div class="business-option">
-
-                                <input
-                                    type="radio"
-                                    id="event_party"
-                                    name="business_type"
-                                    value="EVENT_PARTY"
-                                    {% if request.form.get('business_type') == 'EVENT_PARTY' %}
-                                        checked
-                                    {% endif %}
-                                >
-
-                                <label for="event_party">
-                                    Event / Party
-                                </label>
-
-                            </div>
-
-
-                        </div>
+                        <input
+                            type="text"
+                            id="event_name"
+                            name="event_name"
+                            placeholder="e.g. Priya and Arjun's Wedding"
+                            value="{{ request.form.get('event_name', '') }}"
+                            required
+                        >
 
                     </div>
 
+                    <div class="form-group">
+
+                        <label for="event_type">
+                            Event Type
+                            <span class="required">*</span>
+                        </label>
+
+                        <select id="event_type" name="event_type" required>
+                            <option value="">Select event type</option>
+                            {% for value, text in event_types %}
+                                <option value="{{ value }}" {% if request.form.get('event_type') == value %}selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+
+                    </div>
+
+                    {% else %}
 
                     <div class="form-group">
 
                         <label for="business_name">
-                            Business / Organization Name
+                            {{ copy.name_label }}
                             <span class="required">*</span>
                         </label>
 
@@ -1133,18 +1200,19 @@
                             type="text"
                             id="business_name"
                             name="business_name"
-                            placeholder="Enter Business / Organization Name"
+                            placeholder="{{ copy.name_placeholder }}"
                             value="{{ request.form.get('business_name', '') }}"
                             required
                         >
 
                     </div>
 
+                    {% endif %}
 
                     <div class="form-group">
 
                         <label for="owner">
-                            Owner / In-Charge Name
+                            {{ copy.owner_label }}
                             <span class="required">*</span>
                         </label>
 
@@ -1152,13 +1220,14 @@
                             type="text"
                             id="owner"
                             name="owner"
-                            placeholder="Enter Owner / In-Charge Name"
+                            placeholder="Enter full name"
                             value="{{ request.form.get('owner', '') }}"
                             required
                         >
 
                     </div>
 
+                    {% if donor_type != "event" %}
 
                     <div class="form-group">
 
@@ -1171,13 +1240,14 @@
                             type="tel"
                             id="phone"
                             name="phone"
-                            placeholder="Enter Mobile Number"
+                            placeholder="10-digit mobile number"
                             value="{{ request.form.get('phone', '') }}"
                             required
                         >
 
                     </div>
 
+                    {% endif %}
 
                     <div class="form-group">
 
@@ -1190,13 +1260,14 @@
                             type="email"
                             id="email"
                             name="email"
-                            placeholder="Enter Email Address"
+                            placeholder="Enter email address"
                             value="{{ request.form.get('email', '') }}"
                             required
                         >
 
                     </div>
 
+                    {% if donor_type != "event" %}
 
                     <div class="form-group">
 
@@ -1208,33 +1279,15 @@
                             type="number"
                             id="year_established"
                             name="year_established"
-                            min="1900"
-                            max="2100"
-                            placeholder="Enter Year"
+                            placeholder="e.g. 2015"
                             value="{{ request.form.get('year_established', '') }}"
+                            min="1800"
+                            max="{{ current_year }}"
                         >
 
                     </div>
 
-
-                    <div class="form-group">
-
-                        <label for="food_service_since_year">
-                            Food Service Since
-                        </label>
-
-                        <input
-                            type="number"
-                            id="food_service_since_year"
-                            name="food_service_since_year"
-                            min="1900"
-                            max="2100"
-                            placeholder="Enter Year"
-                            value="{{ request.form.get('food_service_since_year', '') }}"
-                        >
-
-                    </div>
-
+                    {% endif %}
 
                 </div>
 
@@ -1260,11 +1313,11 @@
                 <div>
 
                     <div class="section-title">
-                        Registered Address
+                        {{ copy.section2_title }}
                     </div>
 
                     <div class="section-subtitle">
-                        Provide the official location of your donor organization.
+                        {{ "Where the event is taking place." if donor_type == "event" else "Where we collect surplus food from you." }}
                     </div>
 
                 </div>
@@ -1280,14 +1333,14 @@
                     <div class="form-group full-width">
 
                         <label for="address">
-                            Registered Address
+                            {{ copy.address_label }}
                             <span class="required">*</span>
                         </label>
 
                         <textarea
                             id="address"
                             name="address"
-                            placeholder="Enter Registered Address"
+                            placeholder="{{ copy.address_placeholder }}"
                             required
                         >{{ request.form.get('address', '') }}</textarea>
 
@@ -1298,11 +1351,13 @@
 
                         <label for="state">
                             State
+                            <span class="required">*</span>
                         </label>
 
                         <select
                             id="state"
                             name="state"
+                            required
                         >
 
                             <option value="">
@@ -1448,11 +1503,13 @@
 
                         <label for="city">
                             City
+                            <span class="required">*</span>
                         </label>
 
                         <select
                             id="city"
                             name="city"
+                            required
                         >
 
                             <option value="">
@@ -1494,22 +1551,20 @@
 
         <section class="form-section">
 
-
             <div class="section-header">
 
                 <div class="section-number">
                     03
                 </div>
 
-
                 <div>
 
                     <div class="section-title">
-                        Event / Party Details
+                        {{ copy.section3_title }}
                     </div>
 
                     <div class="section-subtitle">
-                        Complete these details only when registering an event or party.
+                        {{ copy.section3_subtitle }}
                     </div>
 
                 </div>
@@ -1521,55 +1576,335 @@
 
                 <div class="form-grid">
 
+                    {% if donor_type == "hotel" %}
 
                     <div class="form-group">
 
-                        <label for="event_name">
-                            Event Name
+                        <label for="hotel_category">
+                            Hotel Category
+                            <span class="required">*</span>
+                        </label>
+
+                        <select id="hotel_category" name="hotel_category" required>
+                            <option value="">Select category</option>
+                            {% for value, text in hotel_categories %}
+                                <option value="{{ value }}" {% if request.form.get('hotel_category') == value %}selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="room_count">
+                            Number of Rooms
+                            <span class="required">*</span>
                         </label>
 
                         <input
-                            type="text"
-                            id="event_name"
-                            name="event_name"
-                            placeholder="Enter Event Name"
-                            value="{{ request.form.get('event_name', '') }}"
+                            type="number"
+                            id="room_count"
+                            name="room_count"
+                            placeholder="e.g. 120"
+                            value="{{ request.form.get('room_count', '') }}"
+                            min="1"
+                            required
                         >
 
                     </div>
 
-
                     <div class="form-group">
 
-                        <label for="event_type">
-                            Event Type
+                        <label for="banquet_capacity">
+                            Banquet Capacity (guests)
                         </label>
 
                         <input
-                            type="text"
-                            id="event_type"
-                            name="event_type"
-                            placeholder="Enter Event Type"
-                            value="{{ request.form.get('event_type', '') }}"
+                            type="number"
+                            id="banquet_capacity"
+                            name="banquet_capacity"
+                            placeholder="Leave empty if none"
+                            value="{{ request.form.get('banquet_capacity', '') }}"
+                            min="0"
                         >
 
                     </div>
 
+                    <div class="form-group">
+
+                        <label for="fssai_license_number">
+                            FSSAI Licence Number
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="text"
+                            id="fssai_license_number"
+                            name="fssai_license_number"
+                            placeholder="14-digit licence number"
+                            value="{{ request.form.get('fssai_license_number', '') }}"
+                            inputmode="numeric"
+                            pattern="[0-9]{14}"
+                            maxlength="14"
+                            required
+                        >
+
+                    </div>
+
+                    {% elif donor_type == "restaurant" %}
+
+                    <div class="form-group">
+
+                        <label for="cuisine_type">
+                            Cuisine Type
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="text"
+                            id="cuisine_type"
+                            name="cuisine_type"
+                            placeholder="e.g. South Indian, Chinese"
+                            value="{{ request.form.get('cuisine_type', '') }}"
+                            required
+                        >
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="seating_capacity">
+                            Seating Capacity
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="number"
+                            id="seating_capacity"
+                            name="seating_capacity"
+                            placeholder="e.g. 60"
+                            value="{{ request.form.get('seating_capacity', '') }}"
+                            min="1"
+                            required
+                        >
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="service_type">
+                            Service Type
+                            <span class="required">*</span>
+                        </label>
+
+                        <select id="service_type" name="service_type" required>
+                            <option value="">Select service type</option>
+                            {% for value, text in service_types %}
+                                <option value="{{ value }}" {% if request.form.get('service_type') == value %}selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="fssai_license_number">
+                            FSSAI Licence Number
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="text"
+                            id="fssai_license_number"
+                            name="fssai_license_number"
+                            placeholder="14-digit licence number"
+                            value="{{ request.form.get('fssai_license_number', '') }}"
+                            inputmode="numeric"
+                            pattern="[0-9]{14}"
+                            maxlength="14"
+                            required
+                        >
+
+                    </div>
+
+                    {% else %}
 
                     <div class="form-group">
 
                         <label for="event_date">
                             Event Date
+                            <span class="required">*</span>
                         </label>
 
                         <input
                             type="date"
                             id="event_date"
                             name="event_date"
+                            placeholder=""
                             value="{{ request.form.get('event_date', '') }}"
+                            min="{{ today }}"
+                            required
                         >
 
                     </div>
+
+                    <div class="form-group">
+
+                        <label for="expected_guests">
+                            Expected Number of Guests
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="number"
+                            id="expected_guests"
+                            name="expected_guests"
+                            placeholder="e.g. 300"
+                            value="{{ request.form.get('expected_guests', '') }}"
+                            min="1"
+                            required
+                        >
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="event_start_time">
+                            Start Time
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="time"
+                            id="event_start_time"
+                            name="event_start_time"
+                            placeholder=""
+                            value="{{ request.form.get('event_start_time', '') }}"
+                            required
+                        >
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label for="event_end_time">
+                            End Time
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="time"
+                            id="event_end_time"
+                            name="event_end_time"
+                            placeholder=""
+                            value="{{ request.form.get('event_end_time', '') }}"
+                            required
+                        >
+
+                    </div>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        {% if donor_type == "event" %}
+
+        <!-- =====================================
+             SECTION 04
+        ====================================== -->
+
+        <section class="form-section">
+
+            <div class="section-header">
+
+                <div class="section-number">
+                    04
+                </div>
+
+                <div>
+
+                    <div class="section-title">
+                        Verify Your Mobile Number
+                    </div>
+
+                    <div class="section-subtitle">
+                        Confirm this number belongs to you. You'll use it to log in after approval.
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="section-body">
+
+                <div class="form-grid">
+
+                    <div class="form-group full-width">
+
+                        <label for="phone">
+                            Mobile Number
+                            <span class="required">*</span>
+                        </label>
+
+                        <div class="otp-row">
+
+                            <input
+                                type="tel"
+                                id="phone"
+                                name="phone"
+                                placeholder="10-digit mobile number"
+                                value="{{ request.form.get('phone', '') }}"
+                                required
+                            >
+
+                            <button
+                                type="submit"
+                                name="action"
+                                value="send_code"
+                                class="send-code-button"
+                                formnovalidate
+                            >
+                                {{ "Send a New Code" if code_sent else "Send Code" }}
+                            </button>
+
+                        </div>
+
+                        <div class="code-note">
+                            We'll text a 6-digit code to this number. Your other details stay filled in.
+                        </div>
+
+                    </div>
+
+                    {% if code_sent %}
+
+                    <div class="form-group full-width">
+
+                        <label for="otp">
+                            6-digit Code
+                            <span class="required">*</span>
+                        </label>
+
+                        <input
+                            type="text"
+                            id="otp"
+                            name="otp"
+                            inputmode="numeric"
+                            pattern="[0-9]{6}"
+                            maxlength="6"
+                            autocomplete="one-time-code"
+                            placeholder="Enter the code we sent"
+                            required
+                        >
+
+                    </div>
+
+                    {% endif %}
 
 
                 </div>
@@ -1579,27 +1914,27 @@
         </section>
 
 
+        {% endif %}
+
+
         <!-- =====================================
              SUBMIT
         ====================================== -->
 
         <div class="submit-area">
 
-
             <div class="submit-note">
-                By submitting this application, you confirm that the information
-                provided is accurate. Donor verification will be completed by the
-                ResQMeal administration team before account activation.
+                {{ copy.submit_note }}
             </div>
-
 
             <button
                 type="submit"
+                name="action"
+                value="submit"
                 class="submit-button"
             >
-                Submit Donor Application →
+                {{ copy.submit_label }}
             </button>
-
 
         </div>
 

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>You're offline | ResQMeal</title>
+    <meta name="theme-color" content="#17233C">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: #17233C;
+            color: #ffffff;
+            font-family: Arial, Helvetica, sans-serif;
+            text-align: center;
+        }
+
+        .mark {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 18px;
+            background: #F2A93B;
+            color: #17233C;
+            font-size: 28px;
+            font-weight: 900;
+        }
+
+        .mark span {
+            color: #ffffff;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        p {
+            max-width: 320px;
+            margin: 0 auto 24px;
+            color: #B8C2D6;
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
+        button {
+            padding: 12px 22px;
+            border: 0;
+            border-radius: 10px;
+            background: #F2A93B;
+            color: #17233C;
+            font: inherit;
+            font-weight: 800;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main>
+        <div class="mark">R<span>Q</span></div>
+        <h1>You're offline</h1>
+        <p>ResQMeal needs an internet connection. Check your connection, then try again.</p>
+        <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+
+</body>
+</html>

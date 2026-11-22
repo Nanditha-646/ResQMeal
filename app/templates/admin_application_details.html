@@ -757,6 +757,7 @@
             }
         }
     </style>
+    {% include "_pwa_head.html" %}
 </head>
 
 <body>
@@ -1084,15 +1085,81 @@
                 </div>
 
 
-                <!-- BUSINESS -->
+                <!-- TYPE DETAILS -->
+
+                {% if application.business_type == "HOTEL" %}
 
                 <div class="info-section">
 
                     <div class="section-title">
-                        Business Information
+                        Hotel Details
                     </div>
 
                     <div class="info-grid">
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Hotel Category
+                            </div>
+
+                            <div class="info-value">
+                                {% if (application.hotel_category or '')|replace('_', ' ')|title is not none and (application.hotel_category or '')|replace('_', ' ')|title != "" %}
+                                    {{ (application.hotel_category or '')|replace('_', ' ')|title }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Number of Rooms
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.room_count is not none and application.room_count != "" %}
+                                    {{ application.room_count }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Banquet Capacity
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.banquet_capacity is not none and application.banquet_capacity != "" %}
+                                    {{ application.banquet_capacity }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                FSSAI Licence Number
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.fssai_license_number is not none and application.fssai_license_number != "" %}
+                                    {{ application.fssai_license_number }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
 
                         <div class="info-item">
 
@@ -1101,7 +1168,7 @@
                             </div>
 
                             <div class="info-value">
-                                {% if application.year_established %}
+                                {% if application.year_established is not none and application.year_established != "" %}
                                     {{ application.year_established }}
                                 {% else %}
                                     Not provided
@@ -1114,15 +1181,106 @@
 
                 </div>
 
-
-                <!-- EVENT -->
-
-                {% if application.business_type == "EVENT_PARTY" %}
+                {% elif application.business_type == "RESTAURANT" %}
 
                 <div class="info-section">
 
                     <div class="section-title">
-                        Event / Party Information
+                        Restaurant Details
+                    </div>
+
+                    <div class="info-grid">
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Cuisine Type
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.cuisine_type is not none and application.cuisine_type != "" %}
+                                    {{ application.cuisine_type }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Seating Capacity
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.seating_capacity is not none and application.seating_capacity != "" %}
+                                    {{ application.seating_capacity }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Service Type
+                            </div>
+
+                            <div class="info-value">
+                                {% if (application.service_type or '')|replace('_', ' ')|title is not none and (application.service_type or '')|replace('_', ' ')|title != "" %}
+                                    {{ (application.service_type or '')|replace('_', ' ')|title }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                FSSAI Licence Number
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.fssai_license_number is not none and application.fssai_license_number != "" %}
+                                    {{ application.fssai_license_number }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Year Established
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.year_established is not none and application.year_established != "" %}
+                                    {{ application.year_established }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {% else %}
+
+                <div class="info-section">
+
+                    <div class="section-title">
+                        Event / Party Details
                     </div>
 
                     <div class="info-grid">
@@ -1134,11 +1292,14 @@
                             </div>
 
                             <div class="info-value">
-                                {{ application.event_name }}
+                                {% if application.event_name is not none and application.event_name != "" %}
+                                    {{ application.event_name }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
                             </div>
 
                         </div>
-
 
                         <div class="info-item">
 
@@ -1147,11 +1308,14 @@
                             </div>
 
                             <div class="info-value">
-                                {{ application.event_type }}
+                                {% if application.event_type is not none and application.event_type != "" %}
+                                    {{ application.event_type }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
                             </div>
 
                         </div>
-
 
                         <div class="info-item">
 
@@ -1160,7 +1324,59 @@
                             </div>
 
                             <div class="info-value">
-                                {{ application.event_date }}
+                                {% if application.event_date is not none and application.event_date != "" %}
+                                    {{ application.event_date }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Start Time
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.event_start_time is not none and application.event_start_time != "" %}
+                                    {{ application.event_start_time }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                End Time
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.event_end_time is not none and application.event_end_time != "" %}
+                                    {{ application.event_end_time }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </div>
+
+                        </div>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Expected Guests
+                            </div>
+
+                            <div class="info-value">
+                                {% if application.expected_guests is not none and application.expected_guests != "" %}
+                                    {{ application.expected_guests }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
                             </div>
 
                         </div>

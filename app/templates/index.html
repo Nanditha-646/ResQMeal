@@ -1458,6 +1458,7 @@
             }
         }
     </style>
+    {% include "_pwa_head.html" %}
 </head>
 
 <body>
@@ -1895,19 +1896,19 @@
 
             <div class="join-grid">
 
-                <a href="{{ url_for('donor.register') }}" class="join-card">
+                <a href="{{ url_for('donor.register_type', donor_type='hotel') }}" class="join-card">
                     <div class="join-number">01</div>
                     <div class="join-role">Hotel</div>
                     <div class="join-icon">🏨</div>
                 </a>
 
-                <a href="{{ url_for('donor.register') }}" class="join-card">
+                <a href="{{ url_for('donor.register_type', donor_type='restaurant') }}" class="join-card">
                     <div class="join-number">02</div>
                     <div class="join-role">Restaurant</div>
                     <div class="join-icon">🍽️</div>
                 </a>
 
-                <a href="{{ url_for('donor.register') }}" class="join-card">
+                <a href="{{ url_for('donor.register_type', donor_type='event') }}" class="join-card">
                     <div class="join-number">03</div>
                     <div class="join-role">Event / Party</div>
                     <div class="join-icon">🎉</div>
