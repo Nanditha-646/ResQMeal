@@ -1455,10 +1455,13 @@ def recovery_matches():
                 r.requirement_status,
                 r.notes,
                 na.ngo_code,
-                na.account_status
+                na.account_status,
+                napp.ngo_name
             FROM ngo_recovery_requirements r
             INNER JOIN ngo_accounts na
                 ON r.ngo_id = na.ngo_id
+            LEFT JOIN ngo_applications napp
+                ON napp.ngo_application_id = na.ngo_application_id
             WHERE r.requirement_status = 'ACTIVE'
               AND na.account_status = 'ACTIVE'
               AND r.required_by >= NOW()
@@ -1651,6 +1654,7 @@ def recovery_matches():
                     "requirement_id": requirement["requirement_id"],
                     "ngo_id": requirement["ngo_id"],
                     "ngo_code": requirement["ngo_code"],
+                    "ngo_name": requirement.get("ngo_name"),
                     "food_type_preference": requirement[
                         "food_type_preference"
                     ],

@@ -1695,10 +1695,17 @@ def recovery_matches():
                 fs.available_from,
                 fs.available_until,
                 fs.donor_notes,
-                fs.status AS food_status
+                fs.status AS food_status,
+                dapp.business_name,
+                CONCAT_WS(', ', dapp.address, dapp.city) AS location,
+                r.required_by AS required_by
             FROM recovery_matches rm
             INNER JOIN food_submissions fs
                 ON fs.food_submission_id = rm.food_submission_id
+            LEFT JOIN donor_accounts da
+                ON da.donor_id = fs.donor_id
+            LEFT JOIN donor_applications dapp
+                ON dapp.donor_application_id = da.donor_application_id
             LEFT JOIN ngo_recovery_requirements r
                 ON r.requirement_id = rm.requirement_id
             WHERE rm.ngo_id = %s
@@ -1734,6 +1741,13 @@ def recovery_matches():
                 Decimal(str(match["quantity"])) - allocated,
             )
 
+            urgency_points = float(match.get("urgency_score") or 0)
+            match["urgency"] = (
+                "critical" if urgency_points >= 100
+                else "high" if urgency_points >= 80
+                else "medium" if urgency_points >= 60
+                else "standard"
+            )
             match["quantity_remaining"] = remaining
             match["remaining_quantity"] = remaining
             match["claimed_quantity"] = allocated
@@ -2680,10 +2694,25 @@ def recovery_management():
                 fs.quantity,
                 fs.quantity_unit,
                 fs.status AS food_status,
-                fs.created_at
+                fs.created_at,
+                fs.recovery_id,
+                fs.preparation_date,
+                fs.preparation_time,
+                fs.served_to_customers,
+                fs.applicable_consumption_date,
+                fs.applicable_consumption_time,
+                fs.available_from,
+                fs.available_until,
+                fs.donor_notes,
+                dapp.business_name,
+                CONCAT_WS(', ', dapp.address, dapp.city) AS location
             FROM recovery_matches rm
             JOIN food_submissions fs
                 ON fs.food_submission_id = rm.food_submission_id
+            LEFT JOIN donor_accounts da
+                ON da.donor_id = fs.donor_id
+            LEFT JOIN donor_applications dapp
+                ON dapp.donor_application_id = da.donor_application_id
             WHERE rm.ngo_id = %s
               AND rm.match_status IN (
                   'ASSIGNED', 'COMPLETED', 'FAILED', 'CANCELLED'

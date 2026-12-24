@@ -72,8 +72,10 @@
             height: 43px;
             flex-shrink: 0;
             border-radius: 50%;
-            display: grid;
-            place-items: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
             background: var(--navy);
             border: 3px solid var(--amber);
             color: var(--white);
@@ -1056,6 +1058,17 @@
 
                         <div class="detail-card">
                             <h4>Recovery Information</h4>
+
+                            {% if record.business_name %}
+                                <div class="detail-row">
+                                    <span>Donor</span>
+                                    <span>{{ record.business_name }}</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span>Pickup place</span>
+                                    <span>{{ record.location or "Not specified" }}</span>
+                                </div>
+                            {% endif %}
 
                             <div class="detail-row">
                                 <span>Preparation time</span>
